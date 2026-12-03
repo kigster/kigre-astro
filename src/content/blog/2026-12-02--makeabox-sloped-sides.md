@@ -11,7 +11,7 @@ author: kig
 draft: false
 ---
 
-The front of a box can now lean back. On [MakeABox](https://makeabox.io) you pick an angle and how tall the front is before it starts leaning, and the site hands you seven panels that snap together. I call it **SLOP/e**. The lids took me twelve years. This took two months. I'd call that growth, but I'm not allowed to grade my own homework.
+The front of a box can now lean back. On [MakeABox](https://makeabox.io) you pick an angle and how tall the front is before it starts leaning, and the site hands you up to seven panels that snap together. I call it **SLOP/e**. The lids took me twelve years. This took two months. I'd call that growth, but I'm not allowed to grade my own homework.
 
 Merriam-Webster made "slop" its [2025 word of the year](https://www.smithsonianmag.com/smart-news/merriam-websters-word-of-the-year-for-2025-is-slop-the-ai-generated-junk-that-fills-our-social-media-feeds-180987887/): "digital content of low quality that is produced usually in quantity by means of artificial intelligence." Before that, it meant soft mud. I have produced my share of both. My contribution to the discourse is a box that differs from slop by exactly one letter.
 
@@ -33,7 +33,7 @@ Open the site and a plank of plywood slides out from under the header and rocks 
   <figcaption>A 5 × 3 × 4 inch box: the front rises 1.2 inches, then leans back at 45° until it meets the top.</figcaption>
 </figure>
 
-Choose **Front slopes back** in the shape menu, then set the **Slope** and the **Front height** where the lean begins. Zero turns the whole front into a ramp. Nudge the angle with the arrow keys and the preview leans back and forth, which is more entertaining than it has any right to be. I have lost entire minutes to it.
+Choose **Front slopes back** in the shape menu, then set the **Slope** and the **Front height** where the lean begins. A front height of zero turns the whole front into a ramp. Nudge the angle with the arrow keys and the preview leans back and forth, which is more entertaining than it has any right to be. I have lost entire minutes to it.
 
 ## It tells you when you're asking for nonsense
 
@@ -42,7 +42,7 @@ Choose **Front slopes back** in the shape menu, then set the **Slope** and the *
   <figcaption>89° from a 1.6-inch front, in quarter-inch plywood. The geometry respectfully declines.</figcaption>
 </figure>
 
-Here I asked for 89° from a 1.6-inch front. Purely for the screenshot, of course. At that angle the sloped panel climbs 2.4 inches while moving back four hundredths of an inch, which is less than the plywood is thick. There is no panel, only a very thin rumor of one.
+Here I asked for 89° from a 1.6-inch front. Purely for the screenshot, of course. At that angle, the joint where the front meets the sloped panel needs about fourteen inches of slope. The slope is 2.4 inches long. There is no panel, only a very thin rumor of one.
 
 So the site says so, in red, and dims Generate. No confident, beautifully formatted PDF of a panel that cannot exist. No "Great question!" You may see where this is going.
 
@@ -63,4 +63,4 @@ Slop has no angle. It leans whichever way the prompt leans, and it never tells y
 
 As for the one letter between them: in MakeABox, the **e** stands for *error message*. I'm still waiting for the chatbot that ships with one, and for the day I read my own. I'm working on both.
 
-The counter went from 1,300,309 at my [last post](/2026/10/06/makeabox-second-act.html) to 1,305,527: five thousand boxes in two months. [Go lean one back](https://makeabox.io). If your cat ends up in it, post a photo in the [Discussion](https://makeabox.io/#discussion). Consider it the roadmap for version 6.
+The counter went from 1,300,309 at my [last post](/2026/10/06/makeabox-second-act.html) to 1,305,527: five thousand box templates in two months. [Go lean one back](https://makeabox.io). If your cat ends up in it, post a photo in the [Discussion](https://makeabox.io/#discussion). Consider it the roadmap for version 6.
