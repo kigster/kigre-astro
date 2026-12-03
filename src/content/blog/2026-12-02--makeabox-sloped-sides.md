@@ -15,6 +15,8 @@ The front of a box can now lean back. On [MakeABox](https://makeabox.io) you pic
 
 Merriam-Webster made "slop" its [2025 word of the year](https://www.smithsonianmag.com/smart-news/merriam-websters-word-of-the-year-for-2025-is-slop-the-ai-generated-junk-that-fills-our-social-media-feeds-180987887/): "digital content of low quality that is produced usually in quantity by means of artificial intelligence." Before that, it meant soft mud. I have produced my share of both. My contribution to the discourse is a box that differs from slop by exactly one letter.
 
+Jokes aside, sloped sides have been the most requested MakeABox feature on GitHub, and I know why: the slanted panel is where we gadget makers like to mount an LCD or a touch screen.
+
 ## The banner nobody asked for
 
 <figure>
@@ -48,7 +50,7 @@ So the site says so, in red, and dims Generate. No confident, beautifully format
 
 ## Things that belong in a box with a slanted front
 
-The honest answer is electronics: a control panel whose display you can read without leaning over it. The less honest answer:
+Besides a screen, that is:
 
 - **Your kids.** Not *in* it, legal is very clear on this (legal is me). But at 30° it makes a fine lectern for a seven-year-old's slideshow on why bedtime is a social construct.
 - **The cat.** Cats do not care about angles. Yours will sit in it at every slope MakeABox allows, and several it refuses.
@@ -62,5 +64,7 @@ The honest answer is electronics: a control panel whose display you can read wit
 Slop has no angle. It leans whichever way the prompt leans, and it never tells you that nothing is left of the panel. A sloped box has exactly one angle - the one you chose - and the site checks that plywood can do it before you burn a sheet of birch finding out.
 
 As for the one letter between them: in MakeABox, the **e** stands for *error message*. I'm still waiting for the chatbot that ships with one, and for the day I read my own. I'm working on both.
+
+In all seriousness, though, I know why you all asked for this. The slanted panel is where we inventors and electronic gadget makers mount the LCD or the touch screen, angled so you can read it without leaning over the desk. You'll still have to draw the inside rectangle yourself, so the laser cuts a hole your part fits into, but that panel is the whole draw. That, or you're building a very small keyboard. :)
 
 The counter went from 1,300,309 at my [last post](/2026/10/06/makeabox-second-act.html) to 1,305,527: five thousand box templates in two months. [Go lean one back](https://makeabox.io). If your cat ends up in it, post a photo in the [Discussion](https://makeabox.io/#discussion). Consider it the roadmap for version 6.
