@@ -87,6 +87,10 @@
         mermaid.initialize({
           startOnLoad: false,
           theme: 'base',
+          // mermaid 12 defaults to drop shadows and the ELK layout; keep the
+          // flat style and node placement the diagrams were written for
+          look: 'classic',
+          layout: 'dagre',
           themeVariables: tv,
           // top-level fontFamily drives mermaid's text MEASUREMENT, while
           // themeVariables.fontFamily only styles the output — set both or
@@ -98,7 +102,9 @@
           // label silently overflows its node instead of wrapping. Keep
           // wrappingWidth above any realistic label line (diagrams here
           // break lines explicitly with <br/>) so the clamp never engages.
-          flowchart: { wrappingWidth: 1000 },
+          // minNodeWidth: 0 sizes nodes to their labels, as mermaid 11 did.
+          flowchart: { wrappingWidth: 1000, minNodeWidth: 0 },
+          state: { wrappingWidth: 1000, minNodeWidth: 0 },
         });
         for (let i = 0; i < diagrams.length; i++) {
           const holder = diagrams[i];

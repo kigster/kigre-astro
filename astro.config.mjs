@@ -1,5 +1,6 @@
 // @ts-check
 import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
 import sitemap from "@astrojs/sitemap";
@@ -25,8 +26,8 @@ const mjsAssetsAsJs = {
     for (const [fileName, entry] of Object.entries(bundle)) {
       if (entry.type === "asset" && fileName.endsWith(".mjs")) {
         const js = fileName.slice(0, -".mjs".length) + ".js";
-        entry.fileName = js;
-        bundle[js] = entry;
+        // Rolldown ignores assignments to bundle, so emit a copy under the new name
+        this.emitFile({ type: "asset", fileName: js, source: entry.source });
         delete bundle[fileName];
         renames.set(fileName, js);
       }
@@ -75,6 +76,9 @@ const dnsZoneLang = {
 export default defineConfig({
   site: "https://kig.re",
   trailingSlash: "ignore",
+  // keep the space between inline elements on separate lines; Astro 7's
+  // default ("jsx") drops it and runs words together
+  compressHTML: true,
   build: {
     // posts use legacy /YYYY/MM/DD/slug.html — emit exactly that file, not slug/index.html
     format: "file",
@@ -82,7 +86,9 @@ export default defineConfig({
   markdown: {
     // remarkMermaid swaps ```mermaid fences for an HTML shell before Shiki
     // can highlight them; the SVG is drawn client-side (MermaidRenderer.astro)
-    remarkPlugins: [remarkAlert, remarkMermaid],
+    // (both are remark plugins, so Markdown stays on unified() rather than
+    // Astro 7's default processor, which cannot run them)
+    processor: unified({ remarkPlugins: [remarkAlert, remarkMermaid] }),
     shikiConfig: {
       // Gruvbox Dark for code blocks, always (per design decision)
       theme: "ayu-mirage",
