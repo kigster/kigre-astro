@@ -65,6 +65,8 @@ Slop has no angle. It leans whichever way the prompt leans, and it never tells y
 
 As for the one letter between them: in MakeABox, the **e** stands for *error message*. I'm still waiting for the chatbot that ships with one, and for the day I read my own. I'm working on both.
 
-In all seriousness, though, I know why you all asked for this. The slanted panel is where we inventors and electronic gadget makers mount the LCD or the touch screen, angled so you can read it without leaning over the desk. You'll still have to draw the inside rectangle yourself, so the laser cuts a hole your part fits into, but that panel is the whole draw. That, or you're building a very small keyboard. :)
+> [!NOTE]
+>
+> In all seriousness, though, I know why you all asked for this. The slanted panel is where we inventors and electronic gadget makers mount the LCD or the touch screen, angled so you can read it without leaning over the desk. You'll still have to draw the inside rectangle yourself, so the laser cuts a hole your part fits into, but that panel is the whole draw. That, or you're building a very small keyboard. :)
 
 The counter went from 1,300,309 at my [last post](/2026/10/06/makeabox-second-act.html) to 1,305,527: five thousand box templates in two months. [Go lean one back](https://makeabox.io). If your cat ends up in it, post a photo in the [Discussion](https://makeabox.io/#discussion). Consider it the roadmap for version 6.
