@@ -5,6 +5,7 @@ permalink: "/2026/12/20/sopsy-backstory.html"
 category: "Open Source"
 tags: ["sopsy", "sops", "age", "secrets", "security", "rust", "direnv", "yubikey", "git-worktrees"]
 description: "My VPE Slacked me a .env full of production keys, and sopsy was born. Then 15 agent worktrees fired Touch ID prompts every few seconds, and version 2 was born. The backstory of a Rust CLI that keeps your team's secrets encrypted in Git."
+heroImage: "/assets/images/posts/security/sopsy-key-flow.gif"
 comments: true
 author: kig
 draft: false
@@ -117,6 +118,52 @@ And then I decided to get three top LLMs to look for security bugs in version 2.
 The list was impressively long.
 
 After fixing every single one of the flagged problems and [adding a few new features](https://sopsy-cli.dev/new/), such as `-w` and others, version 2.2 is what I use today.
+
+## Making your life easier without sacrificing security
+
+The cure for the Touch ID storm is not to turn security off. It is to choose when the hardware asks. A YubiKey key carries two policies, fixed when the key is generated:
+
+| Policy       | `always`         | `cached` (default)                                    | `never` |
+| ------------ | ---------------- | ----------------------------------------------------- | ------- |
+| PIN (`-c`)   | every decryption | once, until the YubiKey is unplugged                  | never   |
+| Touch (`-b`) | every decryption | only when 15 seconds have passed since the last touch | never   |
+
+What I really wanted was "tap once, then leave me alone while the key is plugged in". The YubiKey can't do that for touch: its touch cache is a fixed 15 seconds. The closest thing is the PIN once and no touch at all, so that's what I pick when I join a repository:
+
+```bash
+git switch -c sopsy/add/ada
+sopsy join "Ada Lovelace" -s yubikey -c cached -b never
+git add .sopsy.yml .sopsy.sha
+git commit -m "join: request access for Ada"
+git push
+# any active member, after reviewing the pull request:
+sopsy approve "Ada Lovelace"
+```
+
+`-t` (`--without-touch-id`) is shorthand for `-b never`. After approval, the first decryption after you plug the YubiKey in asks for the PIN, and then nothing asks again, in any worktree, shell or agent, until you unplug it.
+
+Already a member with a key that asks every time? The policies are baked into the key, so swap it in place, and sopsy re-encrypts the secrets for the new key:
+
+```bash
+sopsy recipient rotate -s yubikey -c cached -b never
+```
+
+So what did we give up? Less than it looks:
+
+- The private key still never leaves the YubiKey.
+- Unplug it and nothing decrypts. Plug it back in and the PIN is required again.
+- A stolen laptop without the YubiKey decrypts nothing.
+
+What you do give up: while the YubiKey is plugged in and unlocked, any program running as you can decrypt without asking. That is the same trust you already give your SSH agent. Unplug it when you walk away.
+
+And with that, the very first `.envrc` from this story works again: no plaintext on disk, and no popups.
+
+```bash
+# .envrc
+eval "$(sopsy decrypt .env.encrypted | sed '/^#.*/d; /^$/d; s/^/export /g')"
+```
+
+Or skip the shell entirely with `sopsy run -- bin/dev`, which decrypts into one command's environment and writes nothing to disk.
 
 ## A word about the Rust
 
