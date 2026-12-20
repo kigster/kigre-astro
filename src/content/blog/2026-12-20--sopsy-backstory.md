@@ -18,13 +18,13 @@ Sopsy was written to address a very specific problem: developer secrets and API 
 
 `sopsy` is not meant to store your production secrets in the git repo. People keep saying "don't store your secrets in git", without offering any alternative. Secrets and API keys are a necessary part of any app, and it's actually not such a bad idea to version control them: that makes it easy to rotate them and audit any changes. So I am 100% for storing them in git. Store them in a separate repo if you are so inclined. Push it to an internally hosted git repository; [Gitea](https://about.gitea.com/) does a great job at being free and trivial to set up. The point is git is not the worst place to store your dev/staging secrets and API keys **as long as they are encrypted**. An added bonus would be if the chain of custody (i.e. who can decrypt) was also enforced.
 
-That is exactly what `sopsy` does, and [version 1.0](/2026/06/28/sopsy-secrets-in-git-secure-enclave.html) used the Secure Enclave: a special hardware chip available only on Apple Silicon Macs, where private keys are created and can never escape it. Linux support was a fallback: it was storing your keys on the filesystem. Not great. But all our devs were on Macs, so for a while it didn't matter.
+That is exactly what `sopsy` does, and [version 1.0](/2026/06/28/sopsy-secrets-in-git-secure-enclave.html) used the Secure Enclave: a special hardware chip available only on Apple Silicon Macs, where private keys are created and can never escape it. Linux was out of scope: a Linux box could only decrypt in CI, with a portable key. Not great. But all our devs were on Macs, so for a while it didn't matter.
 
 ## Version 2
 
 Why this version came into being is not hard to understand: of course proper Linux support was high on the list, but it was the Secure Enclave and having to constantly "reach for my thumb" that ended up driving me nuts.
 
-You see, the enclave asks for Touch ID every time you attempt to decrypt or encrypt something. This may be OK if you are only using it to, say, boot your app locally in dev mode once a day. Which works, because most modern frameworks tend to auto-reload any code changes live.
+You see, the enclave asks for Touch ID every time you attempt to decrypt something. This may be OK if you are only using it to, say, boot your app locally in dev mode once a day. Which works, because most modern frameworks tend to auto-reload any code changes live.
 
 Another reason is that `dotenv` is a library that must be loaded and configured for those variables to show up. I was working in a monorepo that had many languages, and so stuffing that library into every single process was a pain. I wanted the keys to appear in my shell environment, without being on the disk in plain text.
 
@@ -73,19 +73,28 @@ The next version did get smarter. But it sacrificed the "no plain text secrets o
 
 ```bash
 # If the encrypted version is newer than .env (or there is no .env),
-# move the old .env aside and decrypt the repository version into .env
+# move the old .env aside under a unique name and decrypt the
+# repository version into .env
 if [[ .env.encrypted -nt .env ]]; then
-  [[ -f .env ]] && mv .env .env.1
-  sopsy decrypt -w .env.encrypted >/dev/null
-fi
+  backup=""
+  if [[ -f .env ]]; then
+    backup=".env.$(date +%Y%m%d-%H%M%S).bak"
+    mv .env "$backup"
+  fi
 
-if [[ -f .env.1 ]] && ! diff -q .env .env.1 >/dev/null; then
-  echo "Your .env was overwritten from the repository version,"
-  echo "but your original .env was backed up into .env.1. Please"
-  echo "reconcile the differences and commit the encrypted version."
-  echo
-  echo "Your diff:"
-  diff .env .env.1
+  if ! sopsy decrypt -w .env.encrypted >/dev/null; then
+    echo "Decryption failed, keeping your old .env."
+    [[ -n "$backup" ]] && mv "$backup" .env
+  elif [[ -n "$backup" ]] && ! diff -q .env "$backup" >/dev/null; then
+    echo "Your .env was overwritten from the repository version,"
+    echo "but your original .env was backed up into $backup."
+    echo "Please reconcile the differences and commit the encrypted version."
+    echo
+    echo "Your diff:"
+    diff .env "$backup"
+  elif [[ -n "$backup" ]]; then
+    rm -f "$backup" # identical: nothing to reconcile
+  fi
 fi
 
 eval "$(cat .env | sed '/^#.*/d; /^$/d; s/^/export /g')"
@@ -111,4 +120,4 @@ After fixing every single one of the flagged problems and [adding a few new feat
 
 ## A word about the Rust
 
-The honest answer to "how do you talk to the Secure Enclave and a YubiKey from Rust?" is that `sopsy` doesn't: every byte of cryptography is delegated to [`sops`](https://github.com/getsops/sops) and two age plugins, [`age-plugin-se`](https://github.com/remko/age-plugin-se) and [`age-plugin-yubikey`](https://github.com/str4d/age-plugin-yubikey), and the Rust side orchestrates them: it generates identities, keeps the key handles `sops` finds through `SOPS_AGE_KEY_FILE`, and re-keys every file when a member joins or leaves. The part that took real care was the [symlink guard](https://github.com/kigster/sopsy/issues/95): every file `sopsy` reads or writes inside a repository must be a real file, so a symlink is refused with an error that names both the link and its target, never followed. Checking first is not enough, because a link can be swapped in between the check and the write, so every destination is opened with `O_NOFOLLOW` (via `OpenOptionsExt::custom_flags`), which turns that race into an `ELOOP` error instead of a write through the link. A test-only seam right before the `open` lets the test suite swap a link in mid-flight and prove that every write site goes through that one function.
+The honest answer to "how do you talk to the Secure Enclave and a YubiKey from Rust?" is that `sopsy` doesn't: encryption and decryption are delegated to [`sops`](https://github.com/getsops/sops), `age` and two age plugins, [`age-plugin-se`](https://github.com/remko/age-plugin-se) and [`age-plugin-yubikey`](https://github.com/str4d/age-plugin-yubikey), and the Rust side orchestrates them: it generates identities, keeps the key handles `sops` finds through `SOPS_AGE_KEY_FILE`, and re-wraps the data key when a member is approved or removed. The part that took real care was the [symlink guard](https://github.com/kigster/sopsy/issues/95): every file `sopsy` reads or writes inside a repository must be a real file, so a symlink is refused with an error that names both the link and its target, never followed. Checking first is not enough, because a link can be swapped in between the check and the write, so every file `sopsy` writes itself is opened with `O_NOFOLLOW` (via `OpenOptionsExt::custom_flags`), which turns that race into an `ELOOP` error instead of a write through the link. The encrypted files are a different story: `sops` rewrites those in place, outside `sopsy`'s control, so there the race can only be narrowed, not closed. A test-only seam right before the `open` lets the test suite swap a link in mid-flight, proving that the repository config files sopsy writes (`.sopsy.yml`, `.sopsy.sha`, `.sops.yaml` and `.gitignore`) never follow one.
