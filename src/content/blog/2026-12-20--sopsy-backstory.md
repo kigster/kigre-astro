@@ -1,0 +1,114 @@
+---
+title: "Sopsy: backstory and why you should use it today"
+date: 2026-12-20
+permalink: "/2026/12/20/sopsy-backstory.html"
+category: "Open Source"
+tags: ["sopsy", "sops", "age", "secrets", "security", "rust", "direnv", "yubikey", "git-worktrees"]
+description: "My VPE Slacked me a .env full of production keys, and sopsy was born. Then 15 agent worktrees fired Touch ID prompts every few seconds, and version 2 was born. The backstory of a Rust CLI that keeps your team's secrets encrypted in Git."
+comments: true
+author: kig
+draft: false
+---
+
+**[`sopsy`](https://sopsy-cli.dev) is a CLI written in Rust. Its purpose is to provide a secure way to store secrets encrypted and auditable in your Git repo. Decrypt with Touch ID or a YubiKey**.
+
+## Dealing with Secrets and API keys, in Dev
+
+Sopsy was written to address a very specific problem: developer secrets and API keys. When someone joins the team they get `.env` from someone over highly insecure channels: Slack, email, whatever. If the team is distributed, the most obvious solution - a USB thumb drive - is not an option.
+
+`sopsy` is not meant to store your production secrets in the git repo. People keep saying "don't store your secrets in git", without offering any alternative. Secrets and API keys are a necessary part of any app, and it's actually not such a bad idea to version control them: that makes it easy to rotate them and audit any changes. So I am 100% for storing them in git. Store them in a separate repo if you are so inclined. Push it to an internally hosted git repository; [Gitea](https://about.gitea.com/) does a great job at being free and trivial to set up. The point is git is not the worst place to store your dev/staging secrets and API keys **as long as they are encrypted**. An added bonus would be if the chain of custody (i.e. who can decrypt) was also enforced.
+
+That is exactly what `sopsy` does, and [version 1.0](/2026/06/28/sopsy-secrets-in-git-secure-enclave.html) used the Secure Enclave: a special hardware chip available only on Apple Silicon Macs, where private keys are created and can never escape it. Linux support was a fallback: it was storing your keys on the filesystem. Not great. But all our devs were on Macs, so for a while it didn't matter.
+
+## Version 2
+
+Why this version came into being is not hard to understand: of course proper Linux support was high on the list, but it was the Secure Enclave and having to constantly "reach for my thumb" that ended up driving me nuts.
+
+You see, the enclave asks for Touch ID every time you attempt to decrypt or encrypt something. This may be OK if you are only using it to, say, boot your app locally in dev mode once a day. Which works, because most modern frameworks tend to auto-reload any code changes live.
+
+Another reason is that `dotenv` is a library that must be loaded and configured for those variables to show up. I was working in a monorepo that had many languages, and so stuffing that library into every single process was a pain. I wanted the keys to appear in my shell environment, without being on the disk in plain text.
+
+Conveniently, I am a big fan of using `direnv` in most of my projects, and so from the beginning I came up with a pattern that seemed to satisfy these requirements.
+
+### Direnv
+
+If you are not familiar with `direnv`, it's a [fantastic tool](https://direnv.net) that loads the file `.envrc` anytime you `cd` into a project that has one. You also must explicitly approve `direnv` doing so by running `direnv allow` in the folder. Anytime `.envrc` changes, you must re-approve it. If your `.envrc` sources additional files, you can declare them so `direnv` watches them too.
+
+The project I was working on had `.env.example` with a bunch of outdated variables, and a whole bunch of missing variables required for running the app in development.
+
+Which is why during my onboarding the VPE Slacked me their own `.env` (git-ignored, of course).
+
+This **interaction became the birthplace of `sopsy`, because I was floored: many of the variables were identical to production values (some vendors give you one API key and tell you to set the environment, instead of provisioning an API key per environment).** Shame on them, but we have to deal with it.
+
+So `.env` is a pretty common way to load API keys and other secrets, and libraries for it exist in every language. But one of the things I built for that team was the setup script, written in BASH, that shaved the onboarding time from days to 30 minutes. So I decided on the following pattern: `.envrc` will load `.env.encrypted` by decrypting it and exporting the variables into the shell environment. **From there they would be available to any process started in that folder, and there would be no secrets lying around in plain text.**
+
+It looked something like this:
+
+```bash
+# .envrc
+eval "$(sopsy decrypt .env.encrypted | sed '/^#.*/d; /^$/d; s/^/export /g')"
+```
+
+This worked well while I coded in the repo manually, and I could tolerate pressing my thumb when I opened the first terminal window and `cd`'d into the folder.
+
+But once I began using Agentic Software Factories (including my own, [openlanes](https://openlanes.ai/)), which heavily rely on worktrees, things went haywire pretty rapidly. I had to educate the agents to always run `direnv allow`, and once I did that, the laptop started asking for my thumb every few seconds while the agents were parallelizing project work across 15+ worktrees. Ugh. There was a moment where I couldn't do anything on my computer due to a rapid fire of authorization dialog boxes, which are high priority and pop up above everything else.
+
+## What to do?
+
+My next iteration was the following change:
+
+```bash
+if [[ -f .env ]]; then
+  eval "$(cat .env | sed '/^#.*/d; /^$/d; s/^/export /g')"
+fi
+```
+
+So the idea is to decrypt the git-ignored file manually, and then load that from `.envrc`.
+
+This was... better. But the agents still needed to copy the git-ignored `.env` file to each worktree and run the same `direnv allow`.
+
+Worse, if someone added a new key to the encrypted file and I pulled those changes, I had to manually decrypt the file again. And not just me: every developer on the project. So the `eval` in `.envrc` needed to get a bit smarter.
+
+The next version did get smarter. But it sacrificed the "no plain text secrets on disk" requirement for convenience: decrypt the encrypted file if it's newer than `.env`, but save the old one in case the user forgot to commit their changes by encrypting it first. The warning is self-explanatory.
+
+```bash
+# If the encrypted version is newer than .env (or there is no .env),
+# move the old .env aside and decrypt the repository version into .env
+if [[ .env.encrypted -nt .env ]]; then
+  [[ -f .env ]] && mv .env .env.1
+  sopsy decrypt -w .env.encrypted >/dev/null
+fi
+
+if [[ -f .env.1 ]] && ! diff -q .env .env.1 >/dev/null; then
+  echo "Your .env was overwritten from the repository version,"
+  echo "but your original .env was backed up into .env.1. Please"
+  echo "reconcile the differences and commit the encrypted version."
+  echo
+  echo "Your diff:"
+  diff .env .env.1
+fi
+
+eval "$(cat .env | sed '/^#.*/d; /^$/d; s/^/export /g')"
+```
+
+You see where this is going. We are adding complexity and giving up our requirements, because of three problems:
+
+1. If you use `.env`, which is git-ignored, you might have added some new secrets and forgotten to encrypt them. The moment `sopsy` decrypts the repo version, your custom keys are overwritten.
+1. We still have a plaintext `.env` on disk.
+1. We still get the Touch ID popup way too often.
+
+The solution was obvious from the start. YubiKeys provide much more flexibility in terms of caching your tap, and they work on Linux.
+
+Thus, version 2.0 was born.
+
+## Version 2.2
+
+And then I decided to get three top LLMs to look for security bugs in version 2.0.
+
+The list was impressively long.
+
+After fixing every single one of the flagged problems and [adding a few new features](https://sopsy-cli.dev/new/), such as `-w` and others, version 2.2 is what I use today.
+
+## A word about the Rust
+
+The honest answer to "how do you talk to the Secure Enclave and a YubiKey from Rust?" is that `sopsy` doesn't: every byte of cryptography is delegated to [`sops`](https://github.com/getsops/sops) and two age plugins, [`age-plugin-se`](https://github.com/remko/age-plugin-se) and [`age-plugin-yubikey`](https://github.com/str4d/age-plugin-yubikey), and the Rust side orchestrates them: it generates identities, keeps the key handles `sops` finds through `SOPS_AGE_KEY_FILE`, and re-keys every file when a member joins or leaves. The part that took real care was the [symlink guard](https://github.com/kigster/sopsy/issues/95): every file `sopsy` reads or writes inside a repository must be a real file, so a symlink is refused with an error that names both the link and its target, never followed. Checking first is not enough, because a link can be swapped in between the check and the write, so every destination is opened with `O_NOFOLLOW` (via `OpenOptionsExt::custom_flags`), which turns that race into an `ELOOP` error instead of a write through the link. A test-only seam right before the `open` lets the test suite swap a link in mid-flight and prove that every write site goes through that one function.
