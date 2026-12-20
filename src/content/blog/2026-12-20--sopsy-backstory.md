@@ -123,10 +123,10 @@ After fixing every single one of the flagged problems and [adding a few new feat
 
 The cure for the Touch ID storm is not to turn security off. It is to choose when the hardware asks. A YubiKey key carries two policies, fixed when the key is generated:
 
-| Policy       | `always`         | `cached` (default)                                    | `never` |
-| ------------ | ---------------- | ----------------------------------------------------- | ------- |
-| PIN (`-c`)   | every decryption | once, until the YubiKey is unplugged                  | never   |
-| Touch (`-b`) | every decryption | only when 15 seconds have passed since the last touch | never   |
+| Policy       | `always`         | `cached` (default)                                       | `never` |
+| ------------ | ---------------- | -------------------------------------------------------- | ------- |
+| PIN (`-c`)   | every decryption | once per session, usually until the YubiKey is unplugged | never   |
+| Touch (`-b`) | every decryption | only when 15 seconds have passed since the last touch    | never   |
 
 What I really wanted was "tap once, then leave me alone while the key is plugged in". The YubiKey can't do that for touch: its touch cache is a fixed 15 seconds. The closest thing is the PIN once and no touch at all, so that's what I pick when I join a repository:
 
@@ -140,9 +140,36 @@ git push
 sopsy approve "Ada Lovelace"
 ```
 
-`-t` (`--without-touch-id`) is shorthand for `-b never`. After approval, the first decryption after you plug the YubiKey in asks for the PIN, and then nothing asks again, in any worktree, shell or agent, until you unplug it.
+Here is that handshake. Notice what never travels: the private key, and the secrets themselves.
 
-Already a member with a key that asks every time? The policies are baked into the key, so swap it in place, and sopsy re-encrypts the secrets for the new key:
+```mermaid
+sequenceDiagram
+    participant Ada as Ada (new member)
+    participant Git as Git repository
+    participant Grace as Grace (active member)
+    Ada->>Ada: sopsy join "Ada Lovelace"<br/>a key is created on her YubiKey
+    Ada->>Git: pull request with her<br/>public key in .sopsy.yml
+    Grace->>Git: reviews the pull request
+    Grace->>Git: sopsy approve "Ada Lovelace"<br/>re-wraps the data key for Ada
+    Git-->>Ada: git pull
+    Ada->>Ada: sopsy decrypt .env.encrypted<br/>PIN once, then no prompts
+```
+
+`-t` (`--without-touch-id`) is shorthand for `-b never`. After approval, the first decryption after you plug the YubiKey in asks for the PIN, and then nothing asks again, in any worktree, shell or agent, until you unplug it:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    Unplugged --> Locked: plug in
+    Locked --> Unlocked: first decryption<br/>asks for the PIN
+    Unlocked --> Unlocked: later decryptions<br/>ask nothing
+    Unlocked --> Locked: another app uses<br/>the YubiKey
+    Unlocked --> Unplugged: unplug
+```
+
+The one surprise, per the [`age-plugin-yubikey` docs](https://github.com/str4d/age-plugin-yubikey#agent-support): any other app that talks to the YubiKey, such as a passkey login in your browser, also ends the session, and the next decryption asks for the PIN again. On a YubiKey 4 the PIN cache doesn't work at all.
+
+Already a member with a key that asks every time? The policies are baked into the key, so swap it in place, and sopsy re-wraps the data key for the new key:
 
 ```bash
 sopsy recipient rotate -s yubikey -c cached -b never
@@ -168,3 +195,31 @@ Or skip the shell entirely with `sopsy run -- bin/dev`, which decrypts into one 
 ## A word about the Rust
 
 The honest answer to "how do you talk to the Secure Enclave and a YubiKey from Rust?" is that `sopsy` doesn't: encryption and decryption are delegated to [`sops`](https://github.com/getsops/sops), `age` and two age plugins, [`age-plugin-se`](https://github.com/remko/age-plugin-se) and [`age-plugin-yubikey`](https://github.com/str4d/age-plugin-yubikey), and the Rust side orchestrates them: it generates identities, keeps the key handles `sops` finds through `SOPS_AGE_KEY_FILE`, and re-wraps the data key when a member is approved or removed. The part that took real care was the [symlink guard](https://github.com/kigster/sopsy/issues/95): every file `sopsy` reads or writes inside a repository must be a real file, so a symlink is refused with an error that names both the link and its target, never followed. Checking first is not enough, because a link can be swapped in between the check and the write, so every file `sopsy` writes itself is opened with `O_NOFOLLOW` (via `OpenOptionsExt::custom_flags`), which turns that race into an `ELOOP` error instead of a write through the link. The encrypted files are a different story: `sops` rewrites those in place, outside `sopsy`'s control, so there the race can only be narrowed, not closed. A test-only seam right before the `open` lets the test suite swap a link in mid-flight, proving that the repository config files sopsy writes (`.sopsy.yml`, `.sopsy.sha`, `.sops.yaml` and `.gitignore`) never follow one.
+
+## Conclusion
+
+Here is the whole journey in one picture, from my first `.envrc` and back:
+
+```mermaid
+flowchart TD
+    A["1. Decrypt on every cd<br/>no plaintext on disk"] -->|"a Touch ID storm<br/>across 15+ worktrees"| B["2. Decrypt by hand,<br/>load a plaintext .env"]
+    B -->|"a stale .env<br/>after every pull"| C["3. Auto-decrypt<br/>when the repo changes"]
+    C -->|"plaintext on disk,<br/>growing complexity"| D["4. A YubiKey key:<br/>PIN once, no touch"]
+    D -->|"step 1 works again"| E["Decrypt on every cd:<br/>no plaintext, no popups"]
+```
+
+Why use `sopsy` today:
+
+- Your secrets live in git, encrypted, with their full history: rotate them in a pull request, audit them with `git log`.
+- Nobody Slacks a `.env` to a new hire again. They run `sopsy join`, a teammate approves the pull request, and that's the whole onboarding.
+- Private keys live in hardware, in the Secure Enclave or on a YubiKey, so there is nothing on disk to steal.
+- You choose how often the hardware asks for your thumb or PIN, instead of turning security off to make the prompts stop.
+
+If your team still onboards with a `.env` in a DM, try it this week:
+
+```bash
+brew install kigster/tap/sopsy   # or: cargo install sopsy
+sopsy init
+```
+
+The docs are at [sopsy-cli.dev](https://sopsy-cli.dev), and the source is on [GitHub](https://github.com/kigster/sopsy). Issues and pull requests are welcome.
