@@ -203,6 +203,34 @@ Or skip the shell entirely with `sopsy run -- bin/dev`, which decrypts into one 
 
 The honest answer to "how do you talk to the Secure Enclave and a YubiKey from Rust?" is that `sopsy` doesn't: encryption and decryption are delegated to [`sops`](https://github.com/getsops/sops), `age` and two age plugins, [`age-plugin-se`](https://github.com/remko/age-plugin-se) and [`age-plugin-yubikey`](https://github.com/str4d/age-plugin-yubikey), and the Rust side orchestrates them: it generates identities, keeps the key handles `sops` finds through `SOPS_AGE_KEY_FILE`, and re-wraps the data key when a member is approved or removed. The part that took real care was the [symlink guard](https://github.com/kigster/sopsy/issues/95): every file `sopsy` reads or writes inside a repository must be a real file, so a symlink is refused with an error that names both the link and its target, never followed. Checking first is not enough, because a link can be swapped in between the check and the write, so every file `sopsy` writes itself is opened with `O_NOFOLLOW` (via `OpenOptionsExt::custom_flags`), which turns that race into an `ELOOP` error instead of a write through the link. The encrypted files are a different story: `sops` rewrites those in place, outside `sopsy`'s control, so there the race can only be narrowed, not closed. A test-only seam right before the `open` lets the test suite swap a link in mid-flight, proving that the repository config files sopsy writes (`.sopsy.yml`, `.sopsy.sha`, `.sops.yaml` and `.gitignore`) never follow one.
 
+## While I was writing this post...
+
+...the ground moved under `sopsy`. On December 1st, [age 1.4.0](https://github.com/FiloSottile/age/releases/tag/v1.4.0) shipped with the headline "post-quantum by default". Its author argues that [quantum cryptanalysis timelines have shortened](https://words.filippo.io/crqc-timeline/), and that files encrypted to the original X25519 keys could become decryptable retroactively, by anyone who stores the ciphertext today and waits for a big enough quantum computer.
+
+The change came in two steps:
+
+- [age 1.3.0](https://github.com/FiloSottile/age/releases/tag/v1.3.0) added hybrid post-quantum keys, ML-KEM-768 combined with X25519. The recipients start with `age1pq1…`, the identities with `AGE-SECRET-KEY-PQ-1…`, and you had to ask for one with `age-keygen -pq`.
+- age 1.4.0 flipped the default: plain `age-keygen` now makes a hybrid key, a classic one takes `age-keygen -pq=false`, and `age` warns whenever a classic key is used.
+
+`sops` learned to read hybrid recipients in [3.12.0](https://github.com/getsops/sops/blob/main/CHANGELOG.md) ([#2033](https://github.com/getsops/sops/pull/2033)). An older `sops` cannot encrypt, edit or re-key a file for an `age1pq1…` recipient. And that is where `sopsy` got caught: it runs `age-keygen` to make the portable break-glass key, the one you print and lock away in 1Password for the day every laptop and YubiKey is gone. After a routine `brew upgrade age`, that key quietly became post-quantum, and a teammate still on an old `sops` could no longer encrypt for it.
+
+The next `sopsy` release handles both sides:
+
+- **Key generation adapts to the installed `sops`.** On `sops` 3.12.0 or newer, `sopsy` keeps the hybrid key `age-keygen` makes by default. On an older `sops`, it discards that pair unused and runs `age-keygen -pq=false` for a classic one. The flag goes only to an `age-keygen` that just made a hybrid key, so an age older than 1.3.0, which has never heard of `-pq`, is never handed it.
+- **`sopsy deps` treats a `sops` older than 3.12.0 as outdated.** It prints a warning and, when Homebrew installed the `sops` on your `PATH`, runs `brew upgrade sops`. A `sops` installed some other way gets an error that tells you to upgrade it yourself, since Homebrew upgrading a different copy would fix nothing.
+
+```mermaid
+flowchart TD
+    K["age-keygen"] --> Q{"Hybrid key?<br/>(age1pq1...)"}
+    Q -->|"no: age older than 1.4"| C1["Keep the classic key"]
+    Q -->|yes| S{"sops 3.12.0<br/>or newer?"}
+    S -->|yes| P["Keep the hybrid key"]
+    S -->|no| F["Discard it, run<br/>age-keygen -pq=false"]
+    F --> C2["Classic key"]
+```
+
+One honest caveat. `sops` wraps a file's data key separately for every recipient, so a file is only as quantum-resistant as its weakest recipient. The Secure Enclave and YubiKey identities are P-256 keys, which is classical cryptography, and for now the hybrid break-glass key cannot change that. Getting there means post-quantum support in the hardware plugins themselves. Until then, the hybrid break-glass key ensures that the one key you store offline for years, which is exactly the "store now, decrypt later" target, is not the weak link.
+
 ## Conclusion
 
 Here is the whole journey in one picture, from my first `.envrc` and back:
