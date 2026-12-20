@@ -212,24 +212,47 @@ The change came in two steps:
 - [age 1.3.0](https://github.com/FiloSottile/age/releases/tag/v1.3.0) added hybrid post-quantum keys, ML-KEM-768 combined with X25519. The recipients start with `age1pq1…`, the identities with `AGE-SECRET-KEY-PQ-1…`, and you had to ask for one with `age-keygen -pq`.
 - age 1.4.0 flipped the default: plain `age-keygen` now makes a hybrid key, a classic one takes `age-keygen -pq=false`, and `age` warns whenever a classic key is used.
 
-`sops` learned to read hybrid recipients in [3.12.0](https://github.com/getsops/sops/blob/main/CHANGELOG.md) ([#2033](https://github.com/getsops/sops/pull/2033)). An older `sops` cannot encrypt, edit or re-key a file for an `age1pq1…` recipient. And that is where `sopsy` got caught: it runs `age-keygen` to make the portable break-glass key, the one you print and lock away in 1Password for the day every laptop and YubiKey is gone. After a routine `brew upgrade age`, that key quietly became post-quantum, and a teammate still on an old `sops` could no longer encrypt for it.
+`sops` learned to read hybrid recipients in [3.12.0](https://github.com/getsops/sops/blob/main/CHANGELOG.md) ([#2033](https://github.com/getsops/sops/pull/2033)). An older `sops` cannot encrypt, edit or re-key a file for an `age1pq1…` recipient.
 
-The next `sopsy` release handles both sides:
+And that is where `sopsy` got caught. It runs `age-keygen` to make every software key: the `keychain` and `file` stores, the CI key, and the portable break-glass key, the one you print and lock away in 1Password for the day every laptop and YubiKey is gone. Once age 1.4.0 landed on my machine, three of `sopsy`'s own store tests went red on the new `AGE-SECRET-KEY-PQ-1` prefix. A team member on an old `sops` would have hit something worse: a teammate's new key that their `sops` could not encrypt for.
 
-- **Key generation adapts to the installed `sops`.** On `sops` 3.12.0 or newer, `sopsy` keeps the hybrid key `age-keygen` makes by default. On an older `sops`, it discards that pair unused and runs `age-keygen -pq=false` for a classic one. The flag goes only to an `age-keygen` that just made a hybrid key, so an age older than 1.3.0, which has never heard of `-pq`, is never handed it.
-- **`sopsy deps` treats a `sops` older than 3.12.0 as outdated.** It prints a warning and, when Homebrew installed the `sops` on your `PATH`, runs `brew upgrade sops`. A `sops` installed some other way gets an error that tells you to upgrade it yourself, since Homebrew upgrading a different copy would fix nothing.
+`sopsy` 2.3.0, released with this post, makes post-quantum the default and handles the stragglers:
+
+- **New software keys are post-quantum by default.** With `sops` 3.12.0+ and age 1.3.0+, `sopsy` asks `age-keygen` for a hybrid key. Every command that generates one (`init`, `join`, and `recipient keygen`, `rotate`, `break-glass` and `ci`) takes two new flags:
+
+  | Flags     | Key                                                                                                           |
+  | --------- | ------------------------------------------------------------------------------------------------------------- |
+  | neither   | Post-quantum when `sops` and age support it, classic X25519 otherwise, with a warning naming what to upgrade. |
+  | `--pq`    | Post-quantum, or an error naming what to upgrade. Never a silent downgrade.                                   |
+  | `--no-pq` | Classic X25519, which every `sops` reads: for a team whose members cannot upgrade `sops` yet.                 |
+
+- **The key type never depends on age's default.** `sopsy` always passes `-pq` or `-pq=false` explicitly and checks the prefix of the key that comes back, because age 1.3 defaults to classic and 1.4 to post-quantum. Only an age older than 1.3.0, which rejects the flag, gets called without it.
+
+- **`sopsy` checks the `sops` version before every command.** It is one `sops --version`, about 10 ms, with no network. When `sops` is older than 3.12.0 and Homebrew installed it, `sopsy` offers `brew upgrade sops`: it asks at a terminal, and upgrades without asking only under `-y`. With no terminal and no `-y`, as in a pipe, a git hook or direnv's `eval "$(sopsy decrypt …)"`, it never upgrades: a missing terminal is not consent to change your system. It warns on stderr instead, keeping the decrypted output on stdout clean, and new keys fall back to classic.
+
+- **`sopsy doctor` and `sopsy deps` know about it too.** `doctor` reports whether your `sops` reads post-quantum keys, and whether `.sops.yaml` lists a recipient your `sops` cannot read. `deps` offers the same upgrade, and a `sops` that Homebrew did not install gets a warning to upgrade it yourself, since upgrading Homebrew's copy would fix nothing.
+
+```bash
+brew upgrade sopsy                        # 2.3.0
+sopsy recipient rotate -s keychain        # replace your key with a post-quantum one
+sopsy recipient keygen -s file --no-pq    # a classic key, for a team still on an old sops
+```
+
+Existing repositories keep working unchanged. Classic and post-quantum recipients mix freely in one `.sops.yaml`: `sops` wraps the data key for each, so a classic key still decrypts after a post-quantum member is approved, and nothing is migrated until you rotate a key yourself.
 
 ```mermaid
 flowchart TD
-    K["age-keygen"] --> Q{"Hybrid key?<br/>(age1pq1...)"}
-    Q -->|"no: age older than 1.4"| C1["Keep the classic key"]
-    Q -->|yes| S{"sops 3.12.0<br/>or newer?"}
-    S -->|yes| P["Keep the hybrid key"]
-    S -->|no| F["Discard it, run<br/>age-keygen -pq=false"]
-    F --> C2["Classic key"]
+    A["any sopsy command"] --> V{"sops 3.12.0<br/>or newer?"}
+    V -->|yes| PQ["new keys are<br/>post-quantum"]
+    V -->|no| B{"installed by<br/>Homebrew?"}
+    B -->|no| W["warn on stderr:<br/>new keys are classic"]
+    B -->|yes| C{"-y, or a yes<br/>at a terminal?"}
+    C -->|yes| U["brew upgrade sops"]
+    C -->|"no, or no terminal"| W
+    U --> PQ
 ```
 
-One honest caveat. `sops` wraps a file's data key separately for every recipient, so a file is only as quantum-resistant as its weakest recipient. The Secure Enclave and YubiKey identities are P-256 keys, which is classical cryptography, and for now the hybrid break-glass key cannot change that. Getting there means post-quantum support in the hardware plugins themselves. Until then, the hybrid break-glass key ensures that the one key you store offline for years, which is exactly the "store now, decrypt later" target, is not the weak link.
+One honest caveat. `sops` wraps a file's data key separately for every recipient, so a file is only as quantum-resistant as its weakest recipient. The Secure Enclave and YubiKey identities are P-256 keys, which is classical cryptography, and their plugins make their own key types, so `sopsy` refuses `--pq` together with `-s enclave` or `-s yubikey`. Getting a whole team to post-quantum means post-quantum support in those plugins. Until then, a post-quantum break-glass key ensures that the one key you store offline for years, which is exactly the "store now, decrypt later" target, is not the weak link: on a Secure Enclave Mac, `sopsy init --pq` keeps your Touch ID key and makes the break-glass key post-quantum.
 
 ## Conclusion
 
