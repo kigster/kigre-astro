@@ -273,6 +273,16 @@ Why use `sopsy` today:
 - Private keys live in hardware, in the Secure Enclave or on a YubiKey, so there is nothing on disk to steal.
 - You choose how often the hardware asks for your thumb or PIN, instead of turning security off to make the prompts stop.
 
+Here is what that looks like in a terminal: Grace Hopper sets up a repository with her key on a YubiKey, and encrypts the team's secrets.
+
+<script src="https://asciinema.org/a/IEWV1JX2Qh12mwbs.js" id="asciicast-IEWV1JX2Qh12mwbs" async></script>
+
+<noscript>
+
+[Watch the recording on asciinema](https://asciinema.org/a/IEWV1JX2Qh12mwbs)
+
+</noscript>
+
 If your team still onboards with a `.env` in a DM, try it this week:
 
 ```bash
