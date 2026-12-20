@@ -47,8 +47,10 @@ It looked something like this:
 
 ```bash
 # .envrc
-eval "$(sopsy decrypt .env.encrypted | sed '/^#.*/d; /^$/d; s/^/export /g')"
+eval "$(sopsy decrypt .env.encrypted | direnv dotenv bash /dev/stdin)"
 ```
+
+Piping through `direnv dotenv` lets direnv's own parser handle quotes, comments and blank lines, and nothing touches the disk.
 
 This worked well while I coded in the repo manually, and I could tolerate pressing my thumb when I opened the first terminal window and `cd`'d into the folder.
 
@@ -59,46 +61,51 @@ But once I began using Agentic Software Factories (including my own, [openlanes]
 My next iteration was the following change:
 
 ```bash
-if [[ -f .env ]]; then
-  eval "$(cat .env | sed '/^#.*/d; /^$/d; s/^/export /g')"
-fi
+# .envrc
+dotenv_if_exists .env
 ```
 
 So the idea is to decrypt the git-ignored file manually, and then load that from `.envrc`.
 
 This was... better. But the agents still needed to copy the git-ignored `.env` file to each worktree and run the same `direnv allow`.
 
-Worse, if someone added a new key to the encrypted file and I pulled those changes, I had to manually decrypt the file again. And not just me: every developer on the project. So the `eval` in `.envrc` needed to get a bit smarter.
+Worse, if someone added a new key to the encrypted file and I pulled those changes, I had to manually decrypt the file again. And not just me: every developer on the project. So the `.envrc` needed to get a bit smarter.
 
-The next version did get smarter. But it sacrificed the "no plain text secrets on disk" requirement for convenience: decrypt the encrypted file if it's newer than `.env`, but save the old one in case the user forgot to commit their changes by encrypting it first. The warning is self-explanatory.
+The next version did get smarter. But it sacrificed the "no plain text secrets on disk" requirement for convenience: decrypt the encrypted file whenever it changed since `.env` was last decrypted from it, but save the old `.env` in case the user forgot to commit their changes by encrypting them first. It compares content, not timestamps, because editing `.env` after a pull would otherwise hide a teammate's new keys. The warning is self-explanatory.
 
 ```bash
-# If the encrypted version is newer than .env (or there is no .env),
-# move the old .env aside under a unique name and decrypt the
-# repository version into .env
-if [[ .env.encrypted -nt .env ]]; then
-  backup=""
-  if [[ -f .env ]]; then
-    backup=".env.$(date +%Y%m%d-%H%M%S).bak"
-    mv .env "$backup"
-  fi
+# .envrc: reload whenever a pull changes the encrypted file
+watch_file .env.encrypted
 
-  if ! sopsy decrypt -w .env.encrypted >/dev/null; then
-    echo "Decryption failed, keeping your old .env."
-    [[ -n "$backup" ]] && mv "$backup" .env
-  elif [[ -n "$backup" ]] && ! diff -q .env "$backup" >/dev/null; then
-    echo "Your .env was overwritten from the repository version,"
-    echo "but your original .env was backed up into $backup."
-    echo "Please reconcile the differences and commit the encrypted version."
-    echo
-    echo "Your diff:"
-    diff .env "$backup"
-  elif [[ -n "$backup" ]]; then
-    rm -f "$backup" # identical: nothing to reconcile
+# Decrypt whenever .env.encrypted differs from the version .env came from.
+# Keep the old .env under a unique name in case it held keys nobody
+# encrypted yet. (sopsy's .gitignore covers .env.*, backups included.)
+if [[ -f .env.encrypted ]]; then
+  current="$(git hash-object .env.encrypted)"
+  if [[ ! -f .env || "$(cat .env.source 2>/dev/null)" != "$current" ]]; then
+    backup=""
+    if [[ -f .env ]]; then
+      backup="$(mktemp ".env.$(date +%Y%m%d-%H%M%S).XXXXXX")" # never reused
+      mv .env "$backup"
+    fi
+
+    if ! sopsy decrypt -w .env.encrypted >/dev/null; then
+      echo "Decryption failed, keeping your old .env."
+      [[ -n "$backup" ]] && mv "$backup" .env
+    else
+      echo "$current" > .env.source
+      if [[ -n "$backup" ]] && ! diff -q .env "$backup" >/dev/null; then
+        echo "Your .env was replaced by the repository version; the old one"
+        echo "is in $backup. Reconcile the differences and encrypt them:"
+        diff .env "$backup"
+      elif [[ -n "$backup" ]]; then
+        rm -f "$backup" # identical: nothing to reconcile
+      fi
+    fi
   fi
 fi
 
-eval "$(cat .env | sed '/^#.*/d; /^$/d; s/^/export /g')"
+dotenv_if_exists .env
 ```
 
 You see where this is going. We are adding complexity and giving up our requirements, because of three problems:
@@ -187,7 +194,7 @@ And with that, the very first `.envrc` from this story works again: no plaintext
 
 ```bash
 # .envrc
-eval "$(sopsy decrypt .env.encrypted | sed '/^#.*/d; /^$/d; s/^/export /g')"
+eval "$(sopsy decrypt .env.encrypted | direnv dotenv bash /dev/stdin)"
 ```
 
 Or skip the shell entirely with `sopsy run -- bin/dev`, which decrypts into one command's environment and writes nothing to disk.
