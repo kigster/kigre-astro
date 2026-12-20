@@ -275,7 +275,7 @@ Why use `sopsy` today:
 
 Here is what that looks like in a terminal: Grace Hopper sets up a repository with her key on a YubiKey, and encrypts the team's secrets.
 
-<script src="https://asciinema.org/a/IEWV1JX2Qh12mwbs.js" id="asciicast-IEWV1JX2Qh12mwbs" async></script>
+<script src="https://asciinema.org/a/IEWV1JX2Qh12mwbs.js" id="asciicast-IEWV1JX2Qh12mwbs" async="true"></script>
 
 <noscript>
 
