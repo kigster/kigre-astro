@@ -54,16 +54,28 @@ The cure for the Touch ID storm is not to turn security off. It is to choose whe
 | PIN (`-c`)   | every decryption | once per session, usually until the YubiKey is unplugged | never   |
 | Touch (`-b`) | every decryption | only when 15 seconds have passed since the last touch    | never   |
 
-What I really wanted was "tap once, then leave me alone". The closest thing is the PIN once and no touch at all, so that's what I pick when I join a repository:
+What I really wanted was "tap once, then leave me alone". The closest thing is the PIN once and no touch at all, so that's what I pick when I join a repository.
+
+> [!WARNING]
+> Check `age-plugin-yubikey --version` before you create a key: `sopsy` 2.3 needs 0.5.x for that. Homebrew now installs 0.6.0, which makes a new kind of key by default, and `sopsy` 2.3 doesn't recognize it: `join` succeeds, then your teammate's `approve` fails. Keys you already have are fine. Until `sopsy` catches up, with Rust installed:
+>
+> ```bash
+> cargo install age-plugin-yubikey --version 0.5.1 --locked
+> brew unlink age-plugin-yubikey    # if --version still says 0.6.0
+> ```
 
 ```bash
 git switch -c sopsy/add/ada
 sopsy join "Ada Lovelace" -s yubikey -c cached -b never
 git add .sopsy.yml .sopsy.sha
 git commit -m "join: request access for Ada"
-git push
+git push -u origin sopsy/add/ada    # then open a pull request
+
 # any active member, after reviewing the pull request:
+git fetch && git switch sopsy/add/ada
 sopsy approve "Ada Lovelace"
+git commit -am "approve: grant access to Ada"
+git push                            # then merge the pull request
 ```
 
 Here is that handshake. Notice what never travels: the private key, and the secrets themselves.
@@ -76,7 +88,8 @@ sequenceDiagram
     Ada->>Ada: sopsy join "Ada Lovelace"<br/>a key is created on her YubiKey
     Ada->>Git: pull request with her<br/>public key in .sopsy.yml
     Grace->>Git: reviews the pull request
-    Grace->>Git: sopsy approve "Ada Lovelace"<br/>re-wraps the data key for Ada
+    Grace->>Grace: sopsy approve "Ada Lovelace"<br/>re-wraps the data key for Ada
+    Grace->>Git: commits, pushes,<br/>merges the pull request
     Git-->>Ada: git pull
     Ada->>Ada: sopsy decrypt .env.encrypted<br/>PIN once, then no prompts
 ```
@@ -100,7 +113,7 @@ So 2.3 adds two commands.
 
 ### `sopsy dotenv decrypt`
 
-It prints one safely quoted `export NAME='value'` line per variable. Comments and blank lines are dropped, and `#`, `$` and spaces survive the trip. It reads `.env.encrypted` unless you name another file, and this is all the `.envrc` you need:
+It prints one safely quoted `export NAME='value'` line per variable. Comments and blank lines are dropped, and `#`, `$` and spaces survive the trip, as long as such values are quoted in the file. It reads `.env.encrypted` unless you name another file, and this is all the `.envrc` you need:
 
 ```bash
 # .envrc
@@ -136,10 +149,10 @@ Two details I'm fond of:
 Three of `sopsy`'s own tests went red the moment the new age landed on my machine. So the other half of 2.3 is this:
 
 - **New software keys are post-quantum by default**: the `keychain` and `file` stores, the CI key, and the break-glass key you lock away for the day every laptop and YubiKey is gone. Use `--no-pq` for a classic key, or `--pq` to get an error instead of a fallback.
-- **Everyone needs [`sops`](https://github.com/getsops/sops) 3.12.0 or newer** to work with files encrypted for those keys. `sopsy` checks, and offers `brew upgrade sops` if Homebrew installed yours. In a pipe, a git hook or `direnv`, it only warns, unless you passed `-y`: a missing terminal is not consent.
+- **Everyone needs [`sops`](https://github.com/getsops/sops) 3.12.0 or newer** to work with files encrypted for those keys. `sopsy` checks, and offers `brew upgrade sops` if Homebrew installed yours. In a pipe or `direnv`, it only warns, unless you passed `-y`: a missing terminal is not consent.
 - **Existing repositories keep working.** Classic and post-quantum keys mix freely, and nothing is migrated until you rotate a key yourself.
 
-One honest caveat: a file is only as quantum-resistant as its weakest recipient. Secure Enclave and YubiKey keys are still classic, because their age plugins make their own key types. So if your team is on hardware keys, you are protected from thieves, Slack, and me, but not yet from the year 20-something.
+One honest caveat: a file is only as quantum-resistant as its weakest recipient. The Secure Enclave and YubiKey keys that work with `sopsy` 2.3 are still classic: the age plugins can make post-quantum ones, but `sopsy` can't use them yet. So if your team is on hardware keys, you are protected from thieves, Slack, and me, but not yet from the year 20-something.
 
 ## A word about the Rust
 
@@ -163,7 +176,7 @@ Why use `sopsy` today:
 
 - Your secrets live in git, encrypted, with their full history: rotate them in a pull request, audit them with `git log`.
 - Nobody Slacks a `.env` to a new hire again. They run `sopsy join`, a teammate approves the pull request, and that's the whole onboarding.
-- Private keys live in hardware, in the Secure Enclave or on a YubiKey, so there is nothing on disk to steal.
+- By default, private keys live in hardware, in the Secure Enclave or on a YubiKey, so there is no key on disk to steal.
 - You choose how often the hardware asks for your thumb or PIN. Your thumb has other things to do.
 
 Here is what that looks like in a terminal: Grace Hopper sets up a repository with her key on a YubiKey, and encrypts the team's secrets.
