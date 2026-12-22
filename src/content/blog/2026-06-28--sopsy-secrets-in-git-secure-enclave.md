@@ -11,7 +11,21 @@ draft: false
 author: kig
 ---
 > [!IMPORTANT]
-> **Update, November 2026: sopsy 2.0.0 is out.** It adds YubiKey and OS-keychain key stores with a per-repo store policy (which makes sopsy Linux-compatible, not just macOS), `sopsy run` (secrets go into one process, never onto disk), `sopsy set` / `unset`, key rotation, and data-key rotation. Some commands below still show the 1.x way of doing things. Jump to **[New in Sopsy 2.0](#new-in-sopsy-20)** for what changed, or see [What's new in 2.0](https://sopsy-cli.dev/new/) on sopsy-cli.dev.
+> **Update, December 2026: sopsy 2.3.0 is out.** Some commands below still show the 1.x way of doing things. Here is what changed since:
+>
+> - **2.0: any key store.** Keys can live in the Secure Enclave, a YubiKey, the OS keychain or a file, within a per-repo policy, so sopsy now works on Linux too. It also added `sopsy run`, `set` / `unset`, and key and data-key rotation. Details in [New in Sopsy 2.0](#new-in-sopsy-20).
+> - **2.1: safer re-keying.** Adding or removing a teammate follows your `.sops.yaml` rules, so nested secrets are re-keyed too. `decrypt` and `run` refuse a file that isn't SOPS-encrypted, and `encrypt --overwrite` backs up a plaintext file before replacing it.
+> - **2.2: real files only.** sopsy refuses symlinked secret and config files, so a link in a pull request can't redirect your decrypted `.env`. `--force` is gone: each command names what it allows, such as `init --overwrite` or `approve --allow-expired`.
+> - **2.3: post-quantum keys and `sopsy dotenv`.** New software keys are post-quantum by default ([the reasons, and the limits](/2026/12/20/sopsy-backstory.html#while-i-was-writing-this-post)); Secure Enclave and YubiKey keys stay classic. `sopsy dotenv decrypt` prints safely quoted `export` lines, and `sopsy dotenv run` lets a shell command use `$DATABASE_URL`.
+>
+> **Upgrading?** Run `brew upgrade sopsy`, move `sops` to 3.12.0 or newer (in CI too), then run `sopsy check`: it got stricter in 2.1 and 2.2, so a repo that used to pass can now fail. In `.envrc`, replace the `sed` recipe from the tour below with:
+>
+> ```bash
+> sopsy_env="$(sopsy dotenv decrypt)" || exit 1
+> eval "$sopsy_env"; unset sopsy_env
+> ```
+>
+> The full list is in [What's new in 2.3](https://sopsy-cli.dev/new/) on sopsy-cli.dev.
 
 ![sopsy 2.0: Any key store. Fewer prompts. No plaintext on disk.](/assets/images/posts/security/sopsy-2-og.png)
 
