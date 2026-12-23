@@ -188,7 +188,7 @@ How do you talk to the Secure Enclave and a YubiKey from Rust? You don't. You de
 
 The part that took real care was the [symlink guard](https://github.com/kigster/sopsy/issues/95). A symlink in a shared repo could send your decrypted `.env` somewhere else, so `sopsy` refuses to follow one. Checking first is not enough, because a link can be swapped in between the check and the write, so files `sopsy` writes itself are opened with `O_NOFOLLOW`, and a test swaps a link in mid-flight to prove it.
 
-We found another one on the day of the 2.4 release. `sopsy` often prints the next command for you to copy and paste, and sometimes your teammate's name is in it. But a name is just some text from a pull request, so what happens if somebody calls themselves `grace $(rm -rf ~)`? I was printing names with Rust's `{:?}`, which puts them in double quotes and looks perfectly safe, except that your shell will happily run whatever is inside `$(…)` even in double quotes. Now they are quoted for the shell, and there is a test that feeds the printed command to a real one. If your CLI prints commands for people to paste, go check yours, I'll wait.
+We found another one on the day of the 2.4 release. `sopsy` often prints the next command for you to copy and paste, and sometimes your teammate's name is in it. But a name is just some text from a pull request, so what happens if somebody calls themselves `grace $(rm -rf ~)`? I was putting names in double quotes, which looks perfectly safe, except that your shell will happily run whatever is inside `$(…)` even in double quotes. Now they are quoted for the shell, and there is a test that feeds the printed command to a real one. If your CLI prints commands for people to paste, go check yours, I'll wait.
 
 ## Conclusion
 
