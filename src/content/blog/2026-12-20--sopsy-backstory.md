@@ -149,38 +149,38 @@ Three of `sopsy`'s own tests went red the moment the new age landed on my machin
 
 One honest caveat: a file is only as quantum-resistant as its weakest recipient. In 2.3 the Secure Enclave and YubiKey keys were still classic: the age plugins had just learned to make post-quantum ones, and `sopsy` couldn't use them. So a team on hardware keys was protected from thieves, Slack, and me, but not from the year 20-something.
 
-That caveat lasted three days.
+And then, three days after I published this post, that changed too :)
 
 ## Version 2.4: the hardware catches up
 
 **New Secure Enclave and YubiKey keys are now post-quantum by default.** The Enclave needs Apple Silicon, macOS 26 and `age-plugin-se` 0.3.0; a YubiKey needs `age-plugin-yubikey` 0.6.0. `sopsy deps` installs what's missing and offers to upgrade what's too old. Keys you already have keep working, and when you're ready, `sopsy recipient rotate` swaps yours for a new one under the same name.
 
-There is a fine print, of course. In the Enclave, both halves of the key stay inside the chip. On a YubiKey only the classic half does: the post-quantum half can be read off the device. An attacker would need your YubiKey *and* a quantum computer, at which point I'd say they've earned your staging Stripe key.
+One thing to know: in the Enclave both halves of the new key stay inside the chip, but on a YubiKey only the classic half does, and the post-quantum half can be read off the device. So somebody would need to get hold of your YubiKey *and* own a quantum computer. If that's who is after your staging Stripe key, you have bigger problems.
 
-The rest of 2.4 is about not hurting yourself:
+What else is in 2.4? Mostly things that stop you from shooting yourself in the foot:
 
 - **Your key can live in 1Password.** `sopsy join "Ada Lovelace" --store 1password` keeps it in your own vault, and you approve each use there. It's a software key, so `sopsy` never picks it for you.
-- **The plaintext `file` store is gone.** A tool that exists to keep secrets off the disk had an option to keep the most important one on the disk. I have no further comment. Old keys still decrypt, and `sopsy doctor` tells you how to move off them.
+- **The plaintext `file` store is gone.** Yes, a tool whose whole point is to keep secrets off your disk had an option to put your private key on it. Not my finest hour. Old keys still decrypt, and `sopsy doctor` tells you how to move off them.
 - **CI keys never touch the disk either.** `sopsy recipient ci --pipe-to 'gh secret set SOPS_AGE_KEY'` hands the private key straight to the command that stores it.
-- **`sopsy doctor` asks an uncomfortable question:** if this Mac died today, could anybody still open this project? If your key is the only way in, it says so. `sopsy doctor --all` lists the other projects on your machine too.
+- **`sopsy doctor` tells you when your key is the only way in.** If your laptop dies tomorrow, can anybody still open this project? Better to find out now. `sopsy doctor --all` lists the other projects on your machine too.
 - **`keys.txt` gets backups.** An Enclave key is useless without its line in that file. `sopsy` saves a dated copy before every change, and `sopsy keys restore` puts back what's missing.
-- **Running `sopsy init` twice is harmless.** It used to replace the member list with just you. Congratulations on your promotion.
+- **Running `sopsy init` twice is harmless.** It used to replace everybody on the member list with just you, which is a pretty rude thing to do to your team.
 
 A few of these are breaking changes, so read [the list](https://github.com/kigster/sopsy#latest-release-backwards-compatibility) before you upgrade a team.
 
-### Three YubiKeys and a missing sentence
+### Then I tried it with three YubiKeys
 
-Before the release I tested everything on real hardware. All the automated tests were green, over 1,400 of them, and all of them used a fake YubiKey. The real ones had opinions.
+`sopsy` has over 1,400 automated tests, and every one of them uses a fake YubiKey. I happen to own three real ones, so before the release I sat down and went through all of them by hand. You can probably guess where this is going.
 
-The first was a YubiKey Bio, the one with the fingerprint reader. `sopsy` announced that it was ready to use. It wasn't: my model only does passkeys, and has no PIV, the part that holds `age` keys. Now `sopsy` checks, and says so.
+I started with the Bio, the one that reads your thumb. `sopsy` said it was available. Great! Except that my model has no PIV, which is the part of a YubiKey where `age` keys live, so there was no way it could ever work. That would have been a very annoying bug for some people. Now `sopsy` checks, and tells you why it can't use it.
 
-The second was a tiny YubiKey 5C from 2020. I made a key, a second one, approved both, ran `sopsy decrypt`, typed my PIN, and got an error. It took me a minute to understand what I had done wrong: nothing. I had literally done nothing. The YubiKey was blinking, waiting for a touch, and not a single program had bothered to mention it.
+Next was a YubiKey 5C from 2020, which is so tiny that it's barely bigger than the USB-C plug itself. The first key worked. I made a second one, typed my PIN, waited... and got an error. HUH? It took me a while to realize that I simply forgot to touch the thing. It was sitting there blinking at me, but nothing on the screen ever said "touch the key"!
 
-So whose job is it to say "touch the key"? The YubiKey plugin used to, and its author [removed the message on purpose](https://github.com/str4d/age-plugin-yubikey/issues/44#issuecomment-1114074172): the program that calls the plugin should say when it's waiting. `age` does exactly that after five seconds. `sops` has the same message built in, but logs it at a level nobody sees. Everyone had handled it, and I was still staring at a blinking light.
+So I went looking for whose job that is, and it turns out everybody had already thought about it. The YubiKey plugin used to print a message, and then its author [took it out on purpose](https://github.com/str4d/age-plugin-yubikey/issues/44#issuecomment-1114074172), because the program that calls the plugin should be the one to say it's waiting. Fair enough, and `age` does say it, after five seconds. `sops` has the very same message in its code, but it goes to a log level that is hidden by default, so you never see it. Argh!
 
-`sopsy` 2.4 now tells you, in black on yellow, so that you can't miss it.
+Now `sopsy` prints it for you, black on yellow, and blinking if your terminal still allows such things.
 
-The third was my everyday YubiKey 5C NFC, with a key I made in November using the old plugin. It decrypted on the first try. Never have I been so happy about something so boring.
+The last one is the YubiKey 5C NFC that I actually use, with a key I made back in November with the old plugin. That one just worked. Phew.
 
 ## A word about the Rust
 
@@ -188,7 +188,7 @@ How do you talk to the Secure Enclave and a YubiKey from Rust? You don't. You de
 
 The part that took real care was the [symlink guard](https://github.com/kigster/sopsy/issues/95). A symlink in a shared repo could send your decrypted `.env` somewhere else, so `sopsy` refuses to follow one. Checking first is not enough, because a link can be swapped in between the check and the write, so files `sopsy` writes itself are opened with `O_NOFOLLOW`, and a test swaps a link in mid-flight to prove it.
 
-Version 2.4 fixes a subtler one. `sopsy` likes to print the next command for you to paste, with your teammate's name in it. A name is just text from a pull request, so what if it's `grace $(rm -rf ~)`? Rust's debug formatting puts it in double quotes, which looks safe, and isn't: a shell still runs whatever is inside `$(…)`. The fix is proper shell quoting, with a test that hands the printed command to a real shell. If you take one thing from this section: quoting for your language is not quoting for the shell.
+We found another one on the day of the 2.4 release. `sopsy` often prints the next command for you to copy and paste, and sometimes your teammate's name is in it. But a name is just some text from a pull request, so what happens if somebody calls themselves `grace $(rm -rf ~)`? I was printing names with Rust's `{:?}`, which puts them in double quotes and looks perfectly safe, except that your shell will happily run whatever is inside `$(…)` even in double quotes. Now they are quoted for the shell, and there is a test that feeds the printed command to a real one. If your CLI prints commands for people to paste, go check yours, I'll wait.
 
 ## Conclusion
 
@@ -219,7 +219,7 @@ Here is what that looks like in a terminal: Grace Hopper sets up a repository wi
 
 </noscript>
 
-If your team still onboards with a `.env` in a DM, try it this week:
+If your team still onboards with a `.env` in a DM and you want to give it a try:
 
 ```bash
 brew install kigster/tap/sopsy   # or: cargo install sopsy
