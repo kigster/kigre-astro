@@ -4,7 +4,7 @@ date: 2026-12-20
 permalink: "/2026/12/20/sopsy-backstory.html"
 category: "Open Source"
 tags: ["sopsy", "sops", "age", "secrets", "security", "rust", "direnv", "yubikey", "git-worktrees"]
-description: "My VPE Slacked me a .env full of production keys, and sopsy was born. Then 15 agent worktrees fired Touch ID prompts every few seconds, and version 2 was born. The backstory of a Rust CLI that keeps your team's secrets encrypted in Git, up to and including version 2.3."
+description: "My VPE Slacked me a .env full of production keys, and sopsy was born. Then 15 agent worktrees fired Touch ID prompts every few seconds, and version 2 was born. The backstory of a Rust CLI that keeps your team's secrets encrypted in Git, up to and including version 2.4."
 heroImage: "/assets/images/posts/security/sopsy-key-flow.gif"
 comments: true
 author: kig
@@ -56,13 +56,8 @@ The cure for the Touch ID storm is not to turn security off. It is to choose whe
 
 What I really wanted was "tap once, then leave me alone". The closest thing is the PIN once and no touch at all, so that's what I pick when I join a repository.
 
-> [!WARNING]
-> Check `age-plugin-yubikey --version` before you create a key: `sopsy` 2.3 needs 0.5.x for that. Homebrew now installs 0.6.0, which makes a new kind of key by default, and `sopsy` 2.3 doesn't recognize it: `join` succeeds, then your teammate's `approve` fails. Keys you already have are fine. Until `sopsy` catches up, with Rust installed:
->
-> ```bash
-> cargo install age-plugin-yubikey --version 0.5.1 --locked
-> brew unlink age-plugin-yubikey    # if --version still says 0.6.0
-> ```
+> [!NOTE]
+> With `age-plugin-yubikey` 0.6.0, which is what Homebrew installs now, this makes a post-quantum key. Your teammates need `sopsy` 2.4 and age 1.4.0 before they approve it, so have everybody upgrade and run `sopsy deps` first. If you followed the earlier version of this post and pinned the plugin to 0.5.1, you can let go of it.
 
 ```bash
 git switch -c sopsy/add/ada
@@ -148,17 +143,52 @@ Two details I'm fond of:
 
 Three of `sopsy`'s own tests went red the moment the new age landed on my machine. So the other half of 2.3 is this:
 
-- **New software keys are post-quantum by default**: the `keychain` and `file` stores, the CI key, and the break-glass key you lock away for the day every laptop and YubiKey is gone. Use `--no-pq` for a classic key, or `--pq` to get an error instead of a fallback.
+- **New software keys are post-quantum by default**: the ones in your OS keychain, the CI key, and the break-glass key you lock away for the day every laptop and YubiKey is gone. Use `--no-pq` for a classic key, or `--pq` to get an error instead of a fallback.
 - **Everyone needs [`sops`](https://github.com/getsops/sops) 3.12.0 or newer** to work with files encrypted for those keys. `sopsy` checks, and offers `brew upgrade sops` if Homebrew installed yours. In a pipe or `direnv`, it only warns, unless you passed `-y`: a missing terminal is not consent.
 - **Existing repositories keep working.** Classic and post-quantum keys mix freely, and nothing is migrated until you rotate a key yourself.
 
-One honest caveat: a file is only as quantum-resistant as its weakest recipient. The Secure Enclave and YubiKey keys that work with `sopsy` 2.3 are still classic: the age plugins can make post-quantum ones, but `sopsy` can't use them yet. So if your team is on hardware keys, you are protected from thieves, Slack, and me, but not yet from the year 20-something.
+One honest caveat: a file is only as quantum-resistant as its weakest recipient. In 2.3 the Secure Enclave and YubiKey keys were still classic: the age plugins had just learned to make post-quantum ones, and `sopsy` couldn't use them. So a team on hardware keys was protected from thieves, Slack, and me, but not from the year 20-something.
+
+That caveat lasted three days.
+
+## Version 2.4: the hardware catches up
+
+**New Secure Enclave and YubiKey keys are now post-quantum by default.** The Enclave needs Apple Silicon, macOS 26 and `age-plugin-se` 0.3.0; a YubiKey needs `age-plugin-yubikey` 0.6.0. `sopsy deps` installs what's missing and offers to upgrade what's too old. Keys you already have keep working, and when you're ready, `sopsy recipient rotate` swaps yours for a new one under the same name.
+
+There is a fine print, of course. In the Enclave, both halves of the key stay inside the chip. On a YubiKey only the classic half does: the post-quantum half can be read off the device. An attacker would need your YubiKey *and* a quantum computer, at which point I'd say they've earned your staging Stripe key.
+
+The rest of 2.4 is about not hurting yourself:
+
+- **Your key can live in 1Password.** `sopsy join "Ada Lovelace" --store 1password` keeps it in your own vault, and you approve each use there. It's a software key, so `sopsy` never picks it for you.
+- **The plaintext `file` store is gone.** A tool that exists to keep secrets off the disk had an option to keep the most important one on the disk. I have no further comment. Old keys still decrypt, and `sopsy doctor` tells you how to move off them.
+- **CI keys never touch the disk either.** `sopsy recipient ci --pipe-to 'gh secret set SOPS_AGE_KEY'` hands the private key straight to the command that stores it.
+- **`sopsy doctor` asks an uncomfortable question:** if this Mac died today, could anybody still open this project? If your key is the only way in, it says so. `sopsy doctor --all` lists the other projects on your machine too.
+- **`keys.txt` gets backups.** An Enclave key is useless without its line in that file. `sopsy` saves a dated copy before every change, and `sopsy keys restore` puts back what's missing.
+- **Running `sopsy init` twice is harmless.** It used to replace the member list with just you. Congratulations on your promotion.
+
+A few of these are breaking changes, so read [the list](https://github.com/kigster/sopsy#latest-release-backwards-compatibility) before you upgrade a team.
+
+### Three YubiKeys and a missing sentence
+
+Before the release I tested everything on real hardware. All the automated tests were green, over 1,400 of them, and all of them used a fake YubiKey. The real ones had opinions.
+
+The first was a YubiKey Bio, the one with the fingerprint reader. `sopsy` announced that it was ready to use. It wasn't: my model only does passkeys, and has no PIV, the part that holds `age` keys. Now `sopsy` checks, and says so.
+
+The second was a tiny YubiKey 5C from 2020. I made a key, a second one, approved both, ran `sopsy decrypt`, typed my PIN, and got an error. It took me a minute to understand what I had done wrong: nothing. I had literally done nothing. The YubiKey was blinking, waiting for a touch, and not a single program had bothered to mention it.
+
+So whose job is it to say "touch the key"? The YubiKey plugin used to, and its author [removed the message on purpose](https://github.com/str4d/age-plugin-yubikey/issues/44#issuecomment-1114074172): the program that calls the plugin should say when it's waiting. `age` does exactly that after five seconds. `sops` has the same message built in, but logs it at a level nobody sees. Everyone had handled it, and I was still staring at a blinking light.
+
+`sopsy` 2.4 now tells you, in black on yellow, so that you can't miss it.
+
+The third was my everyday YubiKey 5C NFC, with a key I made in November using the old plugin. It decrypted on the first try. Never have I been so happy about something so boring.
 
 ## A word about the Rust
 
 How do you talk to the Secure Enclave and a YubiKey from Rust? You don't. You delegate the cryptography to people who are better at it: `sops`, `age`, [`age-plugin-se`](https://github.com/remko/age-plugin-se) and [`age-plugin-yubikey`](https://github.com/str4d/age-plugin-yubikey). `sopsy` handles the humans: keys, onboarding, approvals and re-keying.
 
 The part that took real care was the [symlink guard](https://github.com/kigster/sopsy/issues/95). A symlink in a shared repo could send your decrypted `.env` somewhere else, so `sopsy` refuses to follow one. Checking first is not enough, because a link can be swapped in between the check and the write, so files `sopsy` writes itself are opened with `O_NOFOLLOW`, and a test swaps a link in mid-flight to prove it.
+
+Version 2.4 fixes a subtler one. `sopsy` likes to print the next command for you to paste, with your teammate's name in it. A name is just text from a pull request, so what if it's `grace $(rm -rf ~)`? Rust's debug formatting puts it in double quotes, which looks safe, and isn't: a shell still runs whatever is inside `$(…)`. The fix is proper shell quoting, with a test that hands the printed command to a real shell. If you take one thing from this section: quoting for your language is not quoting for the shell.
 
 ## Conclusion
 
