@@ -1,5 +1,5 @@
 ---
-title: "Sopsy: backstory and why you should use it today"
+title: "Death by a Thousand Thumbs: Secrets Management in the Age of AI Agents"
 date: 2026-12-20
 permalink: "/2026/12/20/sopsy-backstory.html"
 category: "Open Source"
@@ -12,13 +12,13 @@ author: kig
 draft: false
 ---
 
-**[`sopsy`](https://sopsy-cli.dev) is a CLI written in Rust. Its purpose is to provide a secure way to store secrets encrypted and auditable in your Git repo. Decrypt with Touch ID or a YubiKey**.
+**The secrets can live in Git. The private keys should not.** That is the idea behind [`sopsy`](https://sopsy-cli.dev), a Rust CLI for keeping development and staging secrets encrypted in your repository, with decryption backed by Touch ID, a YubiKey, or another supported key store. Sopsy uses existing cryptography; it tries to make the human part of secrets management less terrible.
 
-## Dealing with Secrets and API keys, in Dev
+## The .env that arrived over Slack
 
 Sopsy was written to address a very specific problem: developer secrets and API keys. When someone joins the team they get `.env` from someone over highly insecure channels: Slack, email, whatever. If the team is distributed, the most obvious solution - a USB thumb drive - is not an option. Carrier pigeons have better forward secrecy than Slack, but the onboarding time is terrible.
 
-`sopsy` is not meant to store your production secrets in the git repo. People keep saying "don't store your secrets in git", without offering any alternative, and then DM you the secrets. Secrets and API keys are a necessary part of any app, and it's actually not such a bad idea to version control them: that makes it easy to rotate them and audit any changes. So I am 100% for storing them in git. Store them in a separate repo if you are so inclined, or on an internally hosted server; [Gitea](https://about.gitea.com/) is free and trivial to set up. The point is git is not the worst place to store your dev/staging secrets and API keys **as long as they are encrypted**. An added bonus would be if the chain of custody (i.e. who can decrypt) was also enforced.
+`sopsy` is not meant to store your production secrets in the git repo. People keep saying "don't store your secrets in git", without offering any alternative, and then DM you the secrets. Secrets and API keys are a necessary part of any app, and it's actually not such a bad idea to version control them: that makes it easy to rotate them and audit any changes. So I am 100% for storing them in git. Store them in a separate repo if you are so inclined, or on an internally hosted server; [Gitea](https://about.gitea.com/) is free and trivial to set up. The point is git is not the worst place to store your dev/staging secrets and API keys **as long as they are encrypted**. An added bonus would be having a record of who was granted access, with the important caveat that a Git history of approvals is not a log of who actually decrypted a file.
 
 That is exactly what `sopsy` does, and [version 1.0](/2026/06/28/sopsy-secrets-in-git-secure-enclave.html) did it with the Secure Enclave: a special hardware chip in Apple Silicon Macs, where private keys are created and can never escape. Think Hotel California, but for cryptography. Linux could only decrypt in CI, with a portable key. Not great, but all our devs were on Macs, so for a while it didn't matter.
 
@@ -28,7 +28,7 @@ The project I was working on had an `.env.example` with a bunch of outdated vari
 
 This **interaction became the birthplace of `sopsy`, because I was floored: many of the variables were identical to production values.** Some vendors give you one API key and tell you to set the environment, instead of provisioning an API key per environment. Shame on them, but we have to deal with it.
 
-I also wanted the secrets in my shell environment, not in a plaintext file. It was a monorepo with many languages, and stuffing a `dotenv` library into every single process was a pain. Conveniently, I use [`direnv`](https://direnv.net) everywhere: it loads a file called `.envrc` whenever you `cd` into a project, once you approve it with `direnv allow`. So `.envrc` would decrypt `.env.encrypted` and export the variables. **Any process started in that folder gets them, and no secrets are lying around in plain text.**
+I also wanted the secrets in my shell environment, not in a plaintext file. It was a monorepo with many languages, and stuffing a `dotenv` library into every single process was a pain. Conveniently, I use [`direnv`](https://direnv.net) everywhere: it loads a file called `.envrc` whenever you `cd` into a project, once you approve it with `direnv allow`. So `.envrc` would decrypt `.env.encrypted` and export the variables. **Any process started in that folder gets them, without keeping a plaintext `.env` in the repository.** They still exist in process memory and can leak through careless logging, debugging, or a compromised process.
 
 Beautiful. One thumb press when I opened a terminal, and off I went.
 
@@ -46,7 +46,7 @@ When your workaround needs a backup strategy, it's time to fix the tool.
 
 The solution was obvious from the start. YubiKeys provide much more flexibility in terms of caching your tap, and they work on Linux. Thus, version 2.0 was born.
 
-Then I asked three top LLMs to look for security bugs in it. The list was impressively long. Nothing builds character like being roasted by three robots at once. Fixing every single one of the flagged problems, plus [a few new features](https://sopsy-cli.dev/new/), got us to 2.2.
+Then I asked three top LLMs to look for security bugs in it. The list was impressively long. Nothing builds character like being roasted by three robots at once. Those reviews helped me find bugs, but I would not call them an independent security audit. Fixing every single one of the flagged problems, plus [a few new features](https://sopsy-cli.dev/new/), got us to 2.2.
 
 The cure for the Touch ID storm is not to turn security off. It is to choose when the hardware asks. A YubiKey key carries two policies, fixed when the key is generated:
 
@@ -154,7 +154,7 @@ Three of `sopsy`'s own tests went red the moment the new age landed on my machin
 - **Everyone needs [`sops`](https://github.com/getsops/sops) 3.12.0 or newer** to work with files encrypted for those keys. `sopsy` checks, and offers `brew upgrade sops` if Homebrew installed yours. In a pipe or `direnv`, it only warns, unless you passed `-y`: a missing terminal is not consent.
 - **Existing repositories keep working.** Classic and post-quantum keys mix freely, and nothing is migrated until you rotate a key yourself.
 
-One honest caveat: a file is only as quantum-resistant as its weakest recipient. In 2.3 the Secure Enclave and YubiKey keys were still classic: the age plugins had just learned to make post-quantum ones, and `sopsy` couldn't use them. So a team on hardware keys was protected from thieves, Slack, and me, but not from the year 20-something.
+One honest caveat: if a file is encrypted for both classic and post-quantum recipients, the classic recipient path remains a potential future route to the data. In 2.3 the Secure Enclave and YubiKey keys were still classic: the age plugins had just learned to make post-quantum ones, and `sopsy` couldn't use them. So a team on hardware keys was protected from thieves, Slack, and me, but not from the year 20-something.
 
 And then, three days after I published this post, that changed too :)
 
@@ -177,7 +177,7 @@ A few of these are breaking changes, so read [the list](https://github.com/kigst
 
 ### Then I tried it with three YubiKeys
 
-`sopsy` has over 1,400 automated tests, and every one of them uses a fake YubiKey. I happen to own three real ones, so before the release I sat down and went through all of them by hand. You can probably guess where this is going.
+`sopsy` has over 1,400 automated tests, and the YubiKey tests use a fake device. I happen to own three real ones, so before the release I sat down and went through all of them by hand. You can probably guess where this is going.
 
 I started with the Bio, the one that reads your thumb. `sopsy` said it was available. Great! Except that my model has no PIV, which is the part of a YubiKey where `age` keys live, so there was no way it could ever work. That would have been a very annoying bug for some people. Now `sopsy` checks, and tells you why it can't use it.
 
@@ -189,7 +189,7 @@ Now `sopsy` prints it for you, black on yellow, and blinking if your terminal st
 
 The last one is the YubiKey 5C NFC that I actually use, with a key I made back in November with the old plugin. That one just worked. Phew.
 
-## A word about the Rust
+## Where the security boundary actually is\n\nThis is the part I would want to read before trusting any tool that handles my keys. `sopsy` is primarily for **development and staging** credentials, not a replacement for a production secrets manager. It protects encrypted files at rest and makes access changes reviewable, but it does not make an already-compromised development machine safe.\n\n| What goes wrong | What sopsy does, and does not, protect |\n| --- | --- |\n| Somebody clones or steals the Git repository | They get encrypted files and public recipients, not the private decryption keys. This assumes recipient keys remain uncompromised and the cryptography holds. |\n| A new teammate needs access | They request access with a public key; an existing member reviews and approves it in a pull request. Verify the person and key out of band. |\n| A laptop is stolen while its YubiKey is elsewhere | The hardware-held private key is not on the laptop. A software or previously exported key changes that calculation. |\n| Malicious code runs as an authorized developer | If that code can access a live decrypted environment, or use an unlocked key, sopsy cannot stop it reading the secret. Cached PIN/no-touch mode deliberately trades prompt frequency for this exposure. |\n| Someone is removed from the team | Re-keying can exclude their recipient from *future* ciphertext. It cannot revoke secrets they already copied, nor erase older Git history. Rotate the underlying service credentials when access must truly end. |\n| A secret changes | Git records changes to encrypted files and access metadata. It does **not** record every decryption or prove who read a secret. |\n| A command receives decrypted credentials | The values are exposed to that process and potentially its children, diagnostics, logs, swap, and crash reports. `sopsy dotenv run` also uses a short-lived restricted temporary file; `sopsy run` avoids that file. |\n\nThe distinction is important: hardware-backed keys reduce opportunities to *steal a private key*. They do not make a process holding plaintext magically trustworthy.\n\n## Which keys are post-quantum?\n\nThese are the combinations described here for sopsy 2.4, rather than a promise that every old key in every repository has already migrated.\n\n| Key store | New-key behavior / requirements | What remains on hardware |\n| --- | --- | --- |\n| Software keys (OS keychain, CI, recovery) | Post-quantum by default; `--no-pq` selects classic, `--pq` requires support rather than fallback. | No dedicated hardware boundary is implied by this storage choice. |\n| Apple Secure Enclave | Post-quantum with Apple Silicon, macOS 26, `age-plugin-se` 0.3.0. | Both components of the new key stay in the Enclave, per the plugin behavior described above. |\n| YubiKey | Post-quantum with `age-plugin-yubikey` 0.6.0; verify PIV support. | Classic component stays on hardware; the post-quantum component is readable from the device. |\n| Older hardware keys | Continue to work; rotate a recipient to get the new key type. | Depends on the existing key/plugin. |\n\nSOPS 3.12.0 or newer and compatible age tooling are required for the post-quantum recipients described here. Run `sopsy deps` on each machine and in CI before rotating a team. **Mixed classic and post-quantum recipients do not provide uniform post-quantum protection.** This is a compatibility summary of the documented setup, not a cryptographic audit.\n\n## A word about the Rust
 
 How do you talk to the Secure Enclave and a YubiKey from Rust? You don't. You delegate the cryptography to people who are better at it: `sops`, `age`, [`age-plugin-se`](https://github.com/remko/age-plugin-se) and [`age-plugin-yubikey`](https://github.com/str4d/age-plugin-yubikey). `sopsy` handles the humans: keys, onboarding, approvals and re-keying.
 
@@ -197,7 +197,7 @@ The part that took real care was the [symlink guard](https://github.com/kigster/
 
 We found another one on the day of the 2.4 release. `sopsy` often prints the next command for you to copy and paste, and sometimes your teammate's name is in it. But a name is just some text from a pull request, so what happens if somebody calls themselves `grace $(rm -rf ~)`? I was putting names in double quotes, which looks perfectly safe, except that your shell will happily run whatever is inside `$(…)` even in double quotes. Now they are quoted for the shell, and there is a test that feeds the printed command to a real one. If your CLI prints commands for people to paste, go check yours, I'll wait.
 
-## Conclusion
+## Back where I started
 
 Here is the whole journey in one picture. It is, embarrassingly, a circle:
 
@@ -211,9 +211,9 @@ flowchart TD
 
 Why use `sopsy` today:
 
-- Your secrets live in git, encrypted, with their full history: rotate them in a pull request, audit them with `git log`.
+- Your development and staging secrets live in Git, encrypted and versioned. `git log` shows repository changes, not who decrypted a secret.
 - Nobody Slacks a `.env` to a new hire again. They run `sopsy join`, a teammate approves the pull request, and that's the whole onboarding.
-- By default, private keys live in hardware, in the Secure Enclave or on a YubiKey, so there is no key on disk to steal.
+- Hardware key stores can keep decryption key material off disk. The protection differs by store and post-quantum key type; see the compatibility table above.
 - You choose how often the hardware asks for your thumb or PIN. Your thumb has other things to do.
 
 Here is what that looks like in a terminal: Grace Hopper sets up a repository with her key on a YubiKey, and encrypts the team's secrets.
