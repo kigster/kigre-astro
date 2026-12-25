@@ -5,7 +5,8 @@ permalink: "/2026/12/20/sopsy-backstory.html"
 category: "Open Source"
 tags: ["sopsy", "sops", "age", "secrets", "security", "rust", "direnv", "yubikey", "git-worktrees"]
 description: "My VPE Slacked me a .env full of production keys, and sopsy was born. Then 15 agent worktrees fired Touch ID prompts every few seconds, and version 2 was born. The backstory of a Rust CLI that keeps your team's secrets encrypted in Git, up to and including version 2.4."
-heroImage: "/assets/images/posts/security/sopsy-key-flow.gif"
+heroImage: "/assets/images/posts/security/sopsy-key-flow.jpg"
+heroAnimation: "https://sopsy-cli.dev/demos/diagram.webp?v=2.4"
 comments: true
 author: kig
 draft: false
@@ -88,6 +89,12 @@ sequenceDiagram
     Git-->>Ada: git pull
     Ada->>Ada: sopsy decrypt .env.encrypted<br/>PIN once, then no prompts
 ```
+
+And here is the same handshake in a terminal, with one kind of hardware each: Grace has a YubiKey, and Alan joins with the Secure Enclave of his Mac.
+
+<picture><source srcset="https://sopsy-cli.dev/demos/terminal.png?v=2.4" media="(prefers-reduced-motion: reduce)" /><img src="https://sopsy-cli.dev/demos/terminal.gif?v=2.4" width="800" height="1120" alt="Terminal recording of sopsy 2.4: Grace sets up a repository with a YubiKey, Alan joins with a Secure Enclave key, Grace approves, and Alan uses the secret" loading="lazy" /></picture>
+
+*A minute and a half, start to finish. The hardware is simulated for the recording.*
 
 Already a member with a needy key? Swap it in place with `sopsy recipient rotate -s yubikey -c cached -b never`.
 

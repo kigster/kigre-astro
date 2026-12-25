@@ -255,9 +255,9 @@ sopsy asks you to plug the YubiKey in instead of failing, reminds you to touch i
 sopsy join "Alan Turing" -s yubikey -c cached -b cached
 ```
 
-<img src="https://sopsy-cli.dev/sopsy-demo-yubikey.gif" alt="Terminal recording of sopsy 2.0 setting up a repository with a YubiKey-backed key" loading="lazy" />
+<picture><source srcset="https://sopsy-cli.dev/demos/terminal.png?v=2.4" media="(prefers-reduced-motion: reduce)" /><img src="https://sopsy-cli.dev/demos/terminal.gif?v=2.4" width="800" height="1120" alt="Terminal recording of sopsy: Grace sets up a repository with a YubiKey, and Alan joins with a Secure Enclave key" loading="lazy" /></picture>
 
-*sopsy 2.0 with a YubiKey. See the [YubiKey demo on sopsy-cli.dev](https://sopsy-cli.dev/start/#demo-yubikey).*
+*Grace uses a YubiKey, and Alan a Secure Enclave. The hardware is simulated for the recording. See the [YubiKey demo on sopsy-cli.dev](https://sopsy-cli.dev/start/#demo-yubikey).*
 
 ### Secrets in a process, not on disk
 

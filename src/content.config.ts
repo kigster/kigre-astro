@@ -38,6 +38,10 @@ const blog = defineCollection({
     tags: z.array(z.string()).default([]),
     description: z.string().optional(),
     heroImage: z.string().optional(),
+    // Moving version of the hero, shown on the post itself. It may live on
+    // another site; heroImage stays a local still, for thumbnails, social
+    // previews and readers who prefer reduced motion.
+    heroAnimation: z.string().url().optional(),
     comments: z.boolean().default(true),
     draft: z.boolean().default(false),
     // Article kind. `post` = human-written; `digest` = AI-generated news digest,
@@ -61,6 +65,8 @@ const blog = defineCollection({
         z.union([z.string(), z.object({ src: z.string() }).catchall(z.string())])
       )
       .default([])
+  }).refine((post) => !post.heroAnimation || post.heroImage, {
+    message: 'heroAnimation needs a heroImage: the still for thumbnails and social previews'
   })
 })
 
