@@ -1,5 +1,5 @@
 ---
-title: "Secrets Belong in Git. Private Keys Don\u0027t."
+title: "Death by a Thousand Thumbs: Secrets Management in the Age of AI Agents"
 date: 2026-12-20
 permalink: "/2026/12/20/sopsy-backstory.html"
 category: "Open Source"
