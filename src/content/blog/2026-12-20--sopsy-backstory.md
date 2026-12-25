@@ -92,9 +92,9 @@ sequenceDiagram
 
 And here is the same handshake in a terminal, with one kind of hardware each: Grace has a YubiKey, and Alan joins with the Secure Enclave of his Mac.
 
-<img src="https://sopsy-cli.dev/demos/terminal.gif?v=2.4" alt="Terminal recording of sopsy 2.4: Grace sets up a repository with a YubiKey, Alan joins with a Secure Enclave key, Grace approves, and Alan uses the secret" loading="lazy" />
+<img src="https://sopsy-cli.dev/demos/terminal.gif?v=2.4" width="800" height="1120" alt="Terminal recording of sopsy 2.4: Grace sets up a repository with a YubiKey, Alan joins with a Secure Enclave key, Grace approves, and Alan uses the secret" loading="lazy" />
 
-*Recorded with `sopsy` 2.4. The hardware is simulated for the recording.*
+*A minute and a half, start to finish. The hardware is simulated for the recording.*
 
 Already a member with a needy key? Swap it in place with `sopsy recipient rotate -s yubikey -c cached -b never`.
 
