@@ -92,7 +92,7 @@ sequenceDiagram
 
 And here is the same handshake in a terminal, with one kind of hardware each: Grace has a YubiKey, and Alan joins with the Secure Enclave of his Mac.
 
-<img src="https://sopsy-cli.dev/demos/terminal.gif?v=2.4" width="800" height="1120" alt="Terminal recording of sopsy 2.4: Grace sets up a repository with a YubiKey, Alan joins with a Secure Enclave key, Grace approves, and Alan uses the secret" loading="lazy" />
+<picture><source srcset="https://sopsy-cli.dev/demos/terminal.png?v=2.4" media="(prefers-reduced-motion: reduce)" /><img src="https://sopsy-cli.dev/demos/terminal.gif?v=2.4" width="800" height="1120" alt="Terminal recording of sopsy 2.4: Grace sets up a repository with a YubiKey, Alan joins with a Secure Enclave key, Grace approves, and Alan uses the secret" loading="lazy" /></picture>
 
 *A minute and a half, start to finish. The hardware is simulated for the recording.*
 
