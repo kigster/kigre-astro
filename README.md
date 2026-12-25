@@ -74,6 +74,7 @@ category: "devops"                       # exactly ONE category
 tags: ["terraform", "aws", "ci"]         # any number of tags
 description: "One-sentence summary shown on the index."
 heroImage: "/assets/images/posts/foo.jpg" # optional
+heroAnimation: "https://example.com/foo.webp" # optional: moving version of heroImage, which it needs
 comments: true
 ---
 

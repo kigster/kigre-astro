@@ -65,6 +65,8 @@ const blog = defineCollection({
         z.union([z.string(), z.object({ src: z.string() }).catchall(z.string())])
       )
       .default([])
+  }).refine((post) => !post.heroAnimation || post.heroImage, {
+    message: 'heroAnimation needs a heroImage: the still for thumbnails and social previews'
   })
 })
 

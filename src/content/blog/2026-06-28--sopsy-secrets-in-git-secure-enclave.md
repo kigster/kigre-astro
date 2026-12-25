@@ -255,7 +255,7 @@ sopsy asks you to plug the YubiKey in instead of failing, reminds you to touch i
 sopsy join "Alan Turing" -s yubikey -c cached -b cached
 ```
 
-<img src="https://sopsy-cli.dev/demos/terminal.gif?v=2.4" alt="Terminal recording of sopsy setting up a repository with a YubiKey-backed key" loading="lazy" />
+<img src="https://sopsy-cli.dev/demos/terminal.gif?v=2.4" alt="Terminal recording of sopsy: Grace sets up a repository with a YubiKey, and Alan joins with a Secure Enclave key" loading="lazy" />
 
 *Grace uses a YubiKey, and Alan a Secure Enclave. Recorded with sopsy 2.4. See the [YubiKey demo on sopsy-cli.dev](https://sopsy-cli.dev/start/#demo-yubikey).*
 
