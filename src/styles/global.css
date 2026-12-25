@@ -1182,6 +1182,12 @@ a.cat:hover {
   margin: 26px 0;
   border-radius: 4px;
 }
+/* a phone-shaped animation: at full width it would fill two screens */
+.article .hero-img.hero-portrait {
+  display: block;
+  max-width: 430px;
+  margin-inline: auto;
+}
 
 /* in-post intake CTA (qualified.at): looks like a button, is a plain link to
    qualified.at until the per-post head script (headScripts frontmatter)

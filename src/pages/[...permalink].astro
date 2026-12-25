@@ -118,15 +118,20 @@ const jsonLd = {
         </div>
       )}
       {post.data.heroImage && (
-        <img
-          class="hero-img"
-          src={post.data.heroImage}
-          alt={post.data.title}
-          width={heroDims.width}
-          height={heroDims.height}
-          fetchpriority="high"
-          decoding="async"
-        />
+        <picture>
+          {post.data.heroAnimation && (
+            <source srcset={post.data.heroImage} media="(prefers-reduced-motion: reduce)" />
+          )}
+          <img
+            class:list={['hero-img', { 'hero-portrait': heroDims.height > heroDims.width * 1.2 && post.data.heroAnimation }]}
+            src={post.data.heroAnimation ?? post.data.heroImage}
+            alt={post.data.title}
+            width={heroDims.width}
+            height={heroDims.height}
+            fetchpriority="high"
+            decoding="async"
+          />
+        </picture>
       )}
       <div class="prose">
         {isDigest && (
