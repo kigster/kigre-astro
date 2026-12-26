@@ -1711,7 +1711,7 @@ html.lightbox-open {
   right: 0;
   z-index: 95;
   width: min(290px, 84vw);
-  max-height: calc(100dvh - 140px);
+  max-height: calc(100dvh / var(--ui-zoom, 1) - 140px);
   padding: 20px 18px 22px;
   background: var(--panel);
   border: 1px solid var(--hair);
@@ -2511,29 +2511,35 @@ html.lightbox-open {
      • Tablets (touch, >760px)  → 130%  portrait (e.g. iPad Pro)
      • Tablets, landscape       → 115%  the screen is already wide, and
                                   130% blew the body text up to ~21px
+   Viewport units ignore the zoom: divide them by --ui-zoom wherever a
+   fixed element must fit the screen.
    ============================================================ */
 @media (max-width: 760px) {
   :root {
-    zoom: 1;
+    --ui-zoom: 1;
+    zoom: var(--ui-zoom);
   }
 }
 @media (min-width: 761px) {
   :root {
-    zoom: 1.2;
+    --ui-zoom: 1.2;
+    zoom: var(--ui-zoom);
   }
 }
 /* a coarse pointer on a roomy screen is a tablet — bump to 140%. This rule
    follows the desktop one, so it wins on touch devices (iPad &c.). */
 @media (min-width: 761px) and (pointer: coarse) {
   :root {
-    zoom: 1.3;
+    --ui-zoom: 1.3;
+    zoom: var(--ui-zoom);
   }
 }
 /* held sideways a tablet has far more width than it needs at 130%: ease off so
    the text sits at a sane size (16px -> ~18px, 15px -> ~17px) */
 @media (min-width: 761px) and (pointer: coarse) and (orientation: landscape) {
   :root {
-    zoom: 1.15;
+    --ui-zoom: 1.15;
+    zoom: var(--ui-zoom);
   }
 }
 
@@ -2701,7 +2707,7 @@ html.toc-open .toc-tab {
   left: 0;
   z-index: 95;
   width: min(290px, 84vw);
-  max-height: calc(100dvh - 140px);
+  max-height: calc(100dvh / var(--ui-zoom, 1) - 140px);
   display: flex;
   flex-direction: column;
   padding: 20px 18px 22px;

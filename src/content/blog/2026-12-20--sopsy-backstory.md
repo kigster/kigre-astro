@@ -189,7 +189,36 @@ Now `sopsy` prints it for you, black on yellow, and blinking if your terminal st
 
 The last one is the YubiKey 5C NFC that I actually use, with a key I made back in November with the old plugin. That one just worked. Phew.
 
-## Where the security boundary actually is\n\nThis is the part I would want to read before trusting any tool that handles my keys. `sopsy` is primarily for **development and staging** credentials, not a replacement for a production secrets manager. It protects encrypted files at rest and makes access changes reviewable, but it does not make an already-compromised development machine safe.\n\n| What goes wrong | What sopsy does, and does not, protect |\n| --- | --- |\n| Somebody clones or steals the Git repository | They get encrypted files and public recipients, not the private decryption keys. This assumes recipient keys remain uncompromised and the cryptography holds. |\n| A new teammate needs access | They request access with a public key; an existing member reviews and approves it in a pull request. Verify the person and key out of band. |\n| A laptop is stolen while its YubiKey is elsewhere | The hardware-held private key is not on the laptop. A software or previously exported key changes that calculation. |\n| Malicious code runs as an authorized developer | If that code can access a live decrypted environment, or use an unlocked key, sopsy cannot stop it reading the secret. Cached PIN/no-touch mode deliberately trades prompt frequency for this exposure. |\n| Someone is removed from the team | Re-keying can exclude their recipient from *future* ciphertext. It cannot revoke secrets they already copied, nor erase older Git history. Rotate the underlying service credentials when access must truly end. |\n| A secret changes | Git records changes to encrypted files and access metadata. It does **not** record every decryption or prove who read a secret. |\n| A command receives decrypted credentials | The values are exposed to that process and potentially its children, diagnostics, logs, swap, and crash reports. `sopsy dotenv run` also uses a short-lived restricted temporary file; `sopsy run` avoids that file. |\n\nThe distinction is important: hardware-backed keys reduce opportunities to *steal a private key*. They do not make a process holding plaintext magically trustworthy.\n\n## Which keys are post-quantum?\n\nThese are the combinations described here for sopsy 2.4, rather than a promise that every old key in every repository has already migrated.\n\n| Key store | New-key behavior / requirements | What remains on hardware |\n| --- | --- | --- |\n| Software keys (OS keychain, CI, recovery) | Post-quantum by default; `--no-pq` selects classic, `--pq` requires support rather than fallback. | No dedicated hardware boundary is implied by this storage choice. |\n| Apple Secure Enclave | Post-quantum with Apple Silicon, macOS 26, `age-plugin-se` 0.3.0. | Both components of the new key stay in the Enclave, per the plugin behavior described above. |\n| YubiKey | Post-quantum with `age-plugin-yubikey` 0.6.0; verify PIV support. | Classic component stays on hardware; the post-quantum component is readable from the device. |\n| Older hardware keys | Continue to work; rotate a recipient to get the new key type. | Depends on the existing key/plugin. |\n\nSOPS 3.12.0 or newer and compatible age tooling are required for the post-quantum recipients described here. Run `sopsy deps` on each machine and in CI before rotating a team. **Mixed classic and post-quantum recipients do not provide uniform post-quantum protection.** This is a compatibility summary of the documented setup, not a cryptographic audit.\n\n## A word about the Rust
+## Where the security boundary actually is
+
+This is the part I would want to read before trusting any tool that handles my keys. `sopsy` is primarily for **development and staging** credentials, not a replacement for a production secrets manager. It protects encrypted files at rest and makes access changes reviewable, but it does not make an already-compromised development machine safe.
+
+| What goes wrong | What sopsy does, and does not, protect |
+| --- | --- |
+| Somebody clones or steals the Git repository | They get encrypted files and public recipients, not the private decryption keys. This assumes recipient keys remain uncompromised and the cryptography holds. |
+| A new teammate needs access | They request access with a public key; an existing member reviews and approves it in a pull request. Verify the person and key out of band. |
+| A laptop is stolen while its YubiKey is elsewhere | The hardware-held private key is not on the laptop. A software or previously exported key changes that calculation. |
+| Malicious code runs as an authorized developer | If that code can access a live decrypted environment, or use an unlocked key, sopsy cannot stop it reading the secret. Cached PIN/no-touch mode deliberately trades prompt frequency for this exposure. |
+| Someone is removed from the team | Re-keying can exclude their recipient from *future* ciphertext. It cannot revoke secrets they already copied, nor erase older Git history. Rotate the underlying service credentials when access must truly end. |
+| A secret changes | Git records changes to encrypted files and access metadata. It does **not** record every decryption or prove who read a secret. |
+| A command receives decrypted credentials | The values are exposed to that process and potentially its children, diagnostics, logs, swap, and crash reports. `sopsy dotenv run` also uses a short-lived restricted temporary file; `sopsy run` avoids that file. |
+
+The distinction is important: hardware-backed keys reduce opportunities to *steal a private key*. They do not make a process holding plaintext magically trustworthy.
+
+## Which keys are post-quantum?
+
+These are the combinations described here for sopsy 2.4, rather than a promise that every old key in every repository has already migrated.
+
+| Key store | New-key behavior / requirements | What remains on hardware |
+| --- | --- | --- |
+| Software keys (OS keychain, CI, recovery) | Post-quantum by default; `--no-pq` selects classic, `--pq` requires support rather than fallback. | No dedicated hardware boundary is implied by this storage choice. |
+| Apple Secure Enclave | Post-quantum with Apple Silicon, macOS 26, `age-plugin-se` 0.3.0. | Both components of the new key stay in the Enclave, per the plugin behavior described above. |
+| YubiKey | Post-quantum with `age-plugin-yubikey` 0.6.0; verify PIV support. | Classic component stays on hardware; the post-quantum component is readable from the device. |
+| Older hardware keys | Continue to work; rotate a recipient to get the new key type. | Depends on the existing key/plugin. |
+
+SOPS 3.12.0 or newer and compatible age tooling are required for the post-quantum recipients described here. Run `sopsy deps` on each machine and in CI before rotating a team. **Mixed classic and post-quantum recipients do not provide uniform post-quantum protection.** This is a compatibility summary of the documented setup, not a cryptographic audit.
+
+## A word about the Rust
 
 How do you talk to the Secure Enclave and a YubiKey from Rust? You don't. You delegate the cryptography to people who are better at it: `sops`, `age`, [`age-plugin-se`](https://github.com/remko/age-plugin-se) and [`age-plugin-yubikey`](https://github.com/str4d/age-plugin-yubikey). `sopsy` handles the humans: keys, onboarding, approvals and re-keying.
 
